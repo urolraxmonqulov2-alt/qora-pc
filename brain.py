@@ -1,0 +1,377 @@
+"""Miya: Ollama bilan gaplashadi va kerakli vositani (tool) tanlaydi."""
+import ollama
+
+import os
+
+import config
+import tools_apps
+import tools_info
+import tools_pc
+import tools_system
+import tools_web
+import cloud
+from cloud import ask_cloud
+from confirm import ask_confirmation
+from router import route
+
+# Modelga ko'rsatiladigan vositalar tavsifi
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "open_app",
+            "description": "Kompyuterda ilova yoki saytni ochadi (youtube, telegram, chrome, daftar, kalkulyator).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Ilova nomi, masalan youtube"}
+                },
+                "required": ["name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_youtube",
+            "description": "YouTube'da qidiradi.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Qidiruv so'zi"}
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_google",
+            "description": "Google'da qidiradi.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Qidiruv so'zi"}
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "volume",
+            "description": "Kompyuter ovozini o'zgartiradi: up (ko'tarish), down (pasaytirish), mute (o'chirish/yoqish).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["up", "down", "mute"]},
+                    "steps": {
+                        "type": "integer",
+                        "description": "Necha marta o'zgartirish (standart 5)",
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "power",
+            "description": "Kompyuterni o'chiradi (shutdown), qayta yoqadi (restart) yoki uxlatadi (sleep).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["shutdown", "restart", "sleep"]}
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": (
+                "Internetdan ma'lumot topadi: yangilik, valyuta kursi, "
+                "faktlar, 'kim', 'qancha', 'qachon' savollari. Faqat aniq ma'lumot "
+                "kerak bo'lganda ishlat, oddiy suhbat uchun emas."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Qisqa qidiruv so'zi"}
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Shahar uchun hozirgi ob-havoni aytadi: harorat, yomg'ir, shamol. Shahar aytilmasa Toshkent.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "city": {"type": "string", "description": "Shahar nomi, masalan Toshkent, Samarqand"}
+                },
+                "required": [],
+            },
+        },
+    },
+]
+
+_POWER_QUESTIONS = {
+    "shutdown": "Kompyuterni o'chirishni tasdiqlaysizmi?",
+    "restart": "Kompyuterni qayta yoqishni tasdiqlaysizmi?",
+    "sleep": "Kompyuterni uxlatishni tasdiqlaysizmi?",
+}
+
+
+def run_tool(name: str, args: dict) -> str:
+    """Modelning tanlovini haqiqiy funksiyaga aylantiradi."""
+    try:
+        if name == "open_app":
+            return tools_apps.open_app(args["name"])
+        if name == "search_youtube":
+            return tools_apps.search_youtube(args["query"])
+        if name == "search_google":
+            return tools_apps.search_google(args["query"])
+        if name == "web_search":
+            return tools_web.web_search(args["query"])
+        if name == "get_weather":
+            return tools_web.get_weather(args.get("city") or "Toshkent")
+        if name == "cancel_shutdown":
+            return tools_system.cancel_shutdown()
+        if name == "battery":
+            return tools_info.battery()
+        if name == "system_status":
+            return tools_info.system_status()
+        if name == "computer_info":
+            return tools_info.computer_info()
+        if name == "time_now":
+            return tools_info.time_now()
+        if name == "open_any_app":
+            return tools_pc.open_any_app(args["name"])
+        if name == "close_app":
+            return tools_pc.close_app(args["name"])
+        if name == "brightness":
+            return tools_pc.brightness(args["action"], args.get("value"))
+        if name == "media":
+            return tools_pc.media(args["action"])
+        if name == "lock_screen":
+            return tools_pc.lock_screen()
+        if name == "screenshot":
+            return tools_pc.screenshot()
+        if name == "open_folder":
+            return tools_pc.open_folder(args["folder"])
+        if name == "find_files":
+            return tools_pc.find_files_msg(args["query"])
+        if name == "open_file":
+            return tools_pc.open_file(args["query"])
+        if name == "delete_file":
+            path = tools_pc.resolve_file(args["query"])
+            if not path:
+                return f"'{args['query']}' nomli fayl topilmadi."
+            where = tools_pc._uz_name(path)
+            if not ask_confirmation(f"{os.path.basename(path)} faylini, {where} papkasidan, Savatchaga tashlaysizmi?"):
+                return "Bekor qilindi."
+            return tools_pc.recycle_file(path)
+        if name == "move_file":
+            path = tools_pc.resolve_file(args["query"])
+            if not path:
+                return f"'{args['query']}' nomli fayl topilmadi."
+            dest = tools_pc.FOLDER_UZ.get(args["folder"], args["folder"])
+            if not ask_confirmation(f"{os.path.basename(path)} faylini {dest} papkasiga ko'chirasizmi?"):
+                return "Bekor qilindi."
+            return tools_pc.move_file(path, args["folder"])
+        if name == "type_text":
+            return tools_pc.type_text(tools_pc.prepare_dictation(args["text"]))
+        if name == "press_enter":
+            return tools_pc.press_enter()
+        if name == "dictation":
+            return tools_pc.dictation(args["action"])
+        if name == "volume":
+            return tools_system.volume(args["action"], args.get("steps", 5))
+        if name == "power":
+            action = args["action"]
+            if action in config.DANGEROUS_ACTIONS:
+                if not ask_confirmation(_POWER_QUESTIONS.get(action, "Tasdiqlaysizmi?")):
+                    return "Bekor qilindi."
+            return tools_system.power(action)
+        return f"'{name}' degan vosita yo'q."
+    except KeyError as e:
+        print(f"[Vosita xatosi] {name}: {e} yetishmayapti")
+        return "Tushunmadim, xo'jayin. Buyruqni boshqacha ayting."
+    except Exception as e:  # dastur qulab tushmasligi uchun
+        return f"Xatolik: {e}"
+
+
+class Brain:
+    def __init__(self):
+        self.history = []
+
+    def _trim(self):
+        if len(self.history) > config.MAX_HISTORY:
+            self.history = self.history[-config.MAX_HISTORY:]
+
+    def _looks_factual(self, text: str) -> bool:
+        """Fakt so'rayotgan savolmi (kim, qachon, nechanchi, qancha...)? Kichik model
+        bunday savolga xotiradan javob berib adashadi, shuning uchun majburan qidiramiz."""
+        import re
+
+        fact_words = {
+            "kim", "qachon", "nechanchi", "qancha", "qayerda", "qaysi",
+            "necha", "nechta", "qayerga", "qayerdan",
+        }
+        words = set(re.findall(r"[\w']+", text.lower()))
+        return bool(words & fact_words)
+
+    def _extract_answer(self, question: str, search_text: str) -> str:
+        """Natijalardan savolga eng mos gapni tanlaydi. Modelsiz, shuning uchun to'qimaydi."""
+        import re
+
+        key = [
+            w[:5]
+            for w in re.findall(r"[\w']+", tools_web._clean_query(question).lower())
+            if len(w) >= 3
+        ]
+        number_words = {"nechanchi", "qachon", "necha", "nechta", "qancha"}
+        wants_number = bool(set(re.findall(r"[\w']+", question.lower())) & number_words)
+
+        best, best_score, order = "", -1.0, 0
+        for line in search_text.splitlines():
+            body = re.sub(r"^-\s*[^:]{0,120}:\s*", "", line.strip())
+            for sent in re.split(r"(?<=[.!?])\s+(?=[A-ZА-ЯЎҚҒҲ\"“])", body):
+                sent = sent.strip()
+                if len(sent) < 15:
+                    continue
+                score = sum(1 for k in key if k in sent.lower())
+                if wants_number and re.search(r"\d", sent):
+                    score += 1.5
+                score -= 0.01 * order  # teng bo'lsa, oldingi (yuqori natija) yutadi
+                order += 1
+                if score > best_score:
+                    best, best_score = sent, score
+        return best[:300] if best else "Javob topolmadi."
+
+    @staticmethod
+    def _clean_answer(text: str) -> str:
+        """Kichik model ba'zan ko'rsatmani javobga qo'shib yuboradi, shuni tozalaymiz."""
+        import re
+
+        text = text.strip()
+        if "Javob:" in text:
+            text = text.split("Javob:")[-1].strip()
+        lines = [
+            ln for ln in text.splitlines()
+            if ln.strip() and not re.search(r"(?i)natijalar|savol:|matn:|ko'rsatma", ln)
+        ]
+        text = " ".join(lines)
+        sentences = re.split(r"(?<=[.!?])\s+", text)
+        return " ".join(sentences[:2]).strip()
+
+    def _summarize(self, question: str, search_text: str) -> str:
+        """Qidiruv natijalaridan qisqa o'zbekcha javob yasaydi (ovozda aytishga qulay)."""
+        if search_text.startswith(("Internetdan qidirib bo'lmadi", "Hech narsa", "Qidiruv kutubxonasi")):
+            return search_text
+        cloud_answer = ask_cloud(question, search_text)
+        if cloud_answer:
+            return cloud_answer
+        if getattr(config, "SUMMARY_MODE", "extract") == "extract":
+            return self._extract_answer(question, search_text)
+        try:
+            resp = ollama.chat(
+                model=config.MODEL,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Matn:\n{search_text}\n\n"
+                            f"Savol: {question}\n"
+                            "Faqat matnga tayanib, savolga o'zbek tilida bitta qisqa gap bilan "
+                            "javob ber. Faqat javobning o'zini yoz."
+                        ),
+                    },
+                ],
+                options={"num_ctx": config.NUM_CTX},
+            )
+            answer = self._clean_answer(resp["message"]["content"])
+            return answer or "Topdim, lekin xulosa chiqara olmadim."
+        except Exception as e:
+            return f"Natijani qisqartirib bo'lmadi: {e}"
+
+    def ask(self, user_text: str) -> str:
+        self.history.append({"role": "user", "content": user_text})
+        self._trim()
+
+        # Oddiy buyruqlar modelsiz, qoidalar bilan bajariladi (tez va ishonchli)
+        routed = route(user_text)
+        if routed is not None:
+            tool, args = routed
+            reply = run_tool(tool, args)
+            self.history.append({"role": "assistant", "content": reply})
+            return reply
+
+        # Fakt savollari: internetdan qidirib, aniq manbadan javob beramiz
+        if self._looks_factual(user_text):
+            import re
+
+            query = re.sub(r"(?i)qora\s*sha[hx]zoda\W*", "", user_text).strip() or user_text
+            reply = self._summarize(query, tools_web.web_search(query))
+            self.history.append({"role": "assistant", "content": reply})
+            return reply
+
+        # Qolgan hamma savol va suhbat: avval kuchli bulutli model (oldingi gaplarni ham biladi).
+        # Kichik mahalliy model vosita chaqirishda adashadi, shuning uchun u faqat zaxira.
+        cloud_reply = ask_cloud(user_text, history=self.history[:-1])
+        if cloud_reply:
+            self.history.append({"role": "assistant", "content": cloud_reply})
+            return cloud_reply
+
+        if not getattr(config, "LOCAL_CHAT_FALLBACK", False):
+            reply = {
+                "limit": "Bulutli modelning bepul limiti hozircha tugadi. Birozdan keyin urinib ko'ring.",
+                "network": "Internetga ulanib bo'lmadi. Aloqani tekshiring.",
+                "key": "Bulutli model kaliti qabul qilinmadi. Kalitni tekshiring.",
+                "nokey": "Bulutli model kaliti topilmadi. Kalit fayli bilan muammo bor.",
+                "model": "Bulutli model nomi eskirgan, sozlamani yangilash kerak.",
+                "empty": "Bulutli model bu savolga javob bermadi. Boshqacha so'rab ko'ring.",
+            }.get(cloud.last_error, "Bulutli modeldan javob olinmadi. Birozdan keyin urinib ko'ring.")
+            self.history.append({"role": "assistant", "content": reply})
+            return reply
+
+        messages = [{"role": "system", "content": config.SYSTEM_PROMPT}] + self.history
+        response = ollama.chat(
+            model=config.MODEL,
+            messages=messages,
+            tools=TOOLS,
+            options={"num_ctx": config.NUM_CTX},
+        )
+        message = response["message"]
+
+        tool_calls = message.get("tool_calls") or []
+        if not tool_calls:
+            reply = message.get("content", "").strip() or "Tushunmadim, xo'jayin."
+            self.history.append({"role": "assistant", "content": reply})
+            return reply
+
+        # Vositalarni bajarib, natijasini modelga qaytaramiz
+        messages.append(message)
+        results = []
+        for call in tool_calls:
+            fn = call["function"]
+            result = run_tool(fn["name"], dict(fn["arguments"]))
+            if fn["name"] == "web_search":
+                result = self._summarize(user_text, result)
+            results.append(result)
+            messages.append({"role": "tool", "content": result, "tool_name": fn["name"]})
+
+        # Modelning yakuniy javobi o'rniga bajarilgan ishlar natijasini aytamiz.
+        # Bu tez va ishonchli: 7B model natijani ba'zan buzib aytadi.
+        reply = " ".join(results)
+        self.history.append({"role": "assistant", "content": reply})
+        return reply

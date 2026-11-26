@@ -1,0 +1,10 @@
+.env
+.venv*/
+venv/
+__pycache__/
+*.log
+.idea/
+build/
+dist/
+*.spec
+data/

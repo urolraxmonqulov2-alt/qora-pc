@@ -1,0 +1,11 @@
+ollama
+edge-tts
+faster-whisper
+sounddevice
+numpy
+ddgs
+certifi
+psutil
+pystray
+Pillow
+customtkinter
