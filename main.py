@@ -284,6 +284,10 @@ def main() -> None:
     if args.background:
         background_mode(brain)
         return
+    if paths.FROZEN:  # .exe da menyu yo'q, to'g'ridan-to'g'ri oyna
+        gui_mode(brain)
+        return
+
 
     print(f"{config.ASSISTANT_NAME} ishga tushdi.")
     choice = input("Rejim: 1 - yozib, 2 - mikrofon bilan, 3 - fonda (tray), 4 - oyna [1/2/3/4]: ").strip()
