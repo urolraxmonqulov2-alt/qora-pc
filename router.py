@@ -26,7 +26,7 @@ FILLER = {
     "menga", "iltimos", "bir", "ber", "bering", "please",
 }
 VOLUME_WORDS = ("ovoz", "tovush", "volume", "sound")
-VOL_UP = ("ko'tar", "oshir", "kuchaytir", "baland", "louder", "increase")
+VOL_UP = ("ko'tar", "kotar", "kutar", "oshir", "kuchaytir", "baland", "louder", "increase")
 VOL_DOWN = ("pasayt", "kamayt", "past", "quiet", "decrease")
 VOL_MUTE = ("o'chir", "mute", "ovozsiz", "jim")
 COMPUTER_WORDS = ("kompyuter", "komputer", "kompyutr", "noutbuk", "noutbug", "computer", "laptop", "pc")
@@ -116,7 +116,7 @@ def _route_pc(tokens):
         return "press_enter", {}
 
     # Yorqinlik
-    if any(t.startswith(("yorqin", "yorug'", "yorug", "brightness")) for t in tokens):
+    if any(t.startswith(("yorqin", "yoriq", "yorq", "yoruq", "yorug'", "yorug", "brightness")) for t in tokens):
         nums = [int(t) for t in tokens if t.isdigit()]
         if nums:
             return "brightness", {"action": "set", "value": max(5, min(100, nums[0]))}
@@ -192,6 +192,300 @@ def _clean_tokens(text: str) -> list:
     return text.split()
 
 
+# ---------------------------------------------------------------- tekshiruv, xavfsizlik, YouTube, sozlamalar
+DIAG_WORDS = ("muammo", "diagnostika", "sekin", "qot", "qotib", "qotyap", "tormoz", "osil", "sog'lig")
+SECURITY_WORDS = ("xavfsizlik", "antivirus", "virus", "himoya", "defender", "xavfli")
+SCAN_WORDS = ("skaner", "scan", "tekshir", "tozala")
+CLEAN_WORDS = ("keraksiz", "vaqtinchalik", "temp", "kesh", "chiqindi")
+YT_NAMES = ("youtube", "yutub", "youtub", "yutyub")
+PLAY_VERBS = ("qo'y", "qoy", "ijro", "pley", "play", "eshit", "ko'rs", "ko'ray", "ko'r")
+SETTINGS_WORDS = ("sozlama", "settings", "parametr")
+SETTINGS_KEYS = {
+    "wifi": ("wifi", "wi", "vayfay"), "bluetooth": ("bluetooth", "blyutuz"),
+    "ekran": ("ekran", "display", "monitor"), "tovush": ("tovush", "ovoz", "sound"),
+    "yangilanish": ("yangilan", "update"), "ilovalar": ("ilova",),
+    "tarmoq": ("tarmoq", "internet", "network"), "batareya": ("batareya", "zaryad"),
+    "xavfsizlik": ("xavfsizlik", "defender"), "fon": ("fon", "oboy", "wallpaper"),
+    "til": ("til", "language"), "vaqt": ("vaqt", "sana"), "xotira": ("xotira", "storage"),
+    "avtoyonish": ("avtoyon", "startup"), "maxfiylik": ("maxfiylik", "privacy"),
+    "printer": ("printer",),
+}
+
+
+# ---------------------------------------------------------------- Telegram, hujjatlar, eslatmalar
+TG_NAMES = ("telegram", "telegr")
+SEND_VERBS = ("yoz", "yubor", "jo'nat", "jonat", "ayt")
+DATIVE = ("ga", "ka", "qa")
+NUM_WORDS = {
+    "bir": 1, "ikki": 2, "uch": 3, "to'rt": 4, "tort": 4, "besh": 5, "olti": 6, "yetti": 7, "etti": 7,
+    "sakkiz": 8, "to'qqiz": 9, "toqqiz": 9, "o'n": 10, "on": 10, "yigirma": 20, "o'ttiz": 30, "ottiz": 30,
+    "qirq": 40, "ellik": 50, "oltmish": 60,
+}
+UNITS = (("soniya", 1), ("sekund", 1), ("daqiqa", 60), ("minut", 60), ("soat", 3600))
+
+
+def _strip_dative(token: str) -> str:
+    for suf in DATIVE:
+        if token.endswith(suf) and len(token) - len(suf) >= 2:
+            return token[: -len(suf)]
+    return token
+
+
+def _route_telegram(tokens):
+    rest = [t for t in tokens if not t.startswith(TG_NAMES)]
+    if not rest:
+        return None
+    # O'qilmagan xabarlar
+    if _any(rest, ("o'qilmagan", "oqilmagan", "yangi", "kelgan")) and _any(rest, ("xabar", "bormi", "bor", "ko'rsat", "ayt")):
+        return "tg_unread", {}
+    # "alisher nima yozdi"
+    if _any(rest, ("yozdi", "yozibdi", "yozgan")) and _any(rest, ("nima", "qanday")):
+        drop = ("nima", "yozdi", "yozibdi", "yozgan", "qanday", "oxirgi", "xabar", "da", "dan", "ning", "u")
+        name = " ".join(t for t in rest if not t.startswith(drop)).strip()
+        if name:
+            return "tg_read", {"contact": _strip_dative(name.split()[-1]) if len(name.split()) == 1 else name}
+    # Yuborish: "onamga salom deb yoz", "alisherga hisobot faylini yubor"
+    verb = next((i for i in range(len(rest) - 1, -1, -1) if rest[i].startswith(SEND_VERBS)), None)
+    if verb is None:
+        return None
+    end = next((i for i, t in enumerate(rest) if t.endswith(DATIVE) and len(t) > 3 and t not in ("menga", "senga")), None)
+    if end is None or end > verb + 0 and False:
+        return None
+    contact_toks = rest[: end + 1]
+    contact_toks[-1] = _strip_dative(contact_toks[-1])
+    contact = " ".join(contact_toks)
+    after = rest[end + 1:]
+    fi = next((i for i, t in enumerate(after) if t.startswith("fayl")), None)
+    if fi is not None:  # fayl yuborish
+        q = [t for t in after[:fi] if t not in FILLER]
+        if q:
+            q[-1] = _stem(q[-1])
+            return "tg_send_file", {"contact": contact, "query": " ".join(q)}
+        return None
+    if "deb" in after:
+        body = after[: after.index("deb")]
+    elif after and after[0].startswith(SEND_VERBS):
+        body = after[1:]
+    else:
+        body = [t for t in after if not t.startswith(SEND_VERBS)]
+    text = " ".join(body).strip()
+    if not text:
+        return None
+    return "tg_send", {"contact": contact, "text": text[:1].upper() + text[1:]}
+
+
+def _num_before(tokens, j):
+    """tokens[j] (birlik) dan oldingi son: raqam yoki so'z ("yigirma besh" -> 25)."""
+    vals = []
+    k = j - 1
+    while k >= 0 and len(vals) < 2:
+        t = tokens[k]
+        if t.isdigit():
+            vals.insert(0, int(t))
+        elif t in NUM_WORDS:
+            vals.insert(0, NUM_WORDS[t])
+        else:
+            break
+        k -= 1
+    if not vals:
+        return None, j
+    if len(vals) == 2 and vals[0] % 10 == 0 and vals[0] >= 20 and vals[1] < 10:
+        return vals[0] + vals[1], k + 1
+    return vals[-1], j - 1
+
+
+def _parse_remind(tokens):
+    """("eslat" buyrug'idan) -> (vaqt-kalitlari dict, matn) yoki None."""
+    when, used = None, set()
+    for j, t in enumerate(tokens):
+        for unit, mult in UNITS:
+            if t.startswith(unit) and (t.startswith("soat") is False or "keyin" in tokens):
+                n, start = _num_before(tokens, j)
+                if n is None and j > 0 and tokens[j - 1].startswith("yarim"):
+                    n, start = (0.5, j - 1)
+                if n is not None and when is None:
+                    when = {"seconds": int(n * mult)}
+                    used.update(range(start, j + 1))
+    if when is None and "soat" in tokens:
+        i = tokens.index("soat")
+        nums = []
+        k = i + 1
+        while k < len(tokens) and tokens[k].isdigit() and len(nums) < 2:
+            nums.append(int(tokens[k]))
+            k += 1
+        if nums:
+            when = {"hour": nums[0], "minute": nums[1] if len(nums) > 1 else 0,
+                    "tomorrow": "ertaga" in tokens}
+            used.update(range(i, k))
+    if when is None:
+        return None
+    drop = ("eslat", "keyin", "dan", "da", "ertaga", "bugun", "iltimos", "menga", "bir", "ni")
+    words = [t for i, t in enumerate(tokens) if i not in used and not t.startswith(drop) and not t.isdigit()]
+    return when, " ".join(words).strip()
+
+
+def _clean(tokens, drop_prefixes):
+    out = []
+    for i, t in enumerate(tokens):
+        if t.startswith(drop_prefixes) or t in FILLER or _is_folder_ref(t):
+            continue
+        if t == "ish" and i + 1 < len(tokens) and tokens[i + 1].startswith("stol"):
+            continue  # "ish stoliga" -> papka ko'rsatmasi
+        out.append(_stem(t))
+    return " ".join(out).strip()
+
+
+def _route_docs(tokens):
+    has_file = any(t.startswith(("fayl", "file")) for t in tokens)
+    # Eslatma yozuvlari va vaqtli eslatmalar
+    if any(t.startswith("eslatma") for t in tokens):
+        if _any(tokens, ("yoz", "qo'sh", "qosh", "saqla")):
+            text = " ".join(t for t in tokens if not t.startswith(("eslatma", "yoz", "qo'sh", "qosh", "saqla", "deb")))
+            return "add_note", {"text": text}
+        if _any(tokens, ("o'qi", "oqi", "ayt", "ko'rsat", "qanday")):
+            return "read_notes", {}
+    if any(t.startswith(("eslatuv", "reja")) for t in tokens) and _any(tokens, ("o'qi", "oqi", "ayt", "ko'rsat", "bormi", "qanday")):
+        return "list_reminders", {}
+    if any(t.startswith(("eslatuv", "eslatma")) for t in tokens) and _any(tokens, ("tozala", "o'chir", "ochir")):
+        return "clear_reminders", {}
+    if any(t.startswith("eslat") and not t.startswith("eslatma") for t in tokens):
+        parsed = _parse_remind(tokens)
+        if parsed:
+            when, text = parsed
+            return "remind", {**when, "text": text}
+
+    # Hujjat yaratish
+    if _any(tokens, ("hujjat", "word", "referat", "maqola", "insho", "hisobot", "taqdimot")) and _any(
+            tokens, ("yarat", "yoz", "tayyorla", "tuz", "yasa")) and not has_file:
+        drop = ("hujjat", "word", "referat", "maqola", "insho", "hisobot", "taqdimot", "yarat", "yoz", "tayyorla",
+                "tuz", "yasa", "mavzu", "haqida", "bo'yicha", "boyicha", "uchun", "menga", "bitta", "yangi")
+        topic = " ".join(t for t in tokens if not t.startswith(drop) and t not in FILLER)
+        return "create_doc", {"topic": topic}
+
+    # Faylni o'qib berish
+    if _any(tokens, ("o'qib", "oqib", "o'qi", "oqi")) and (has_file or _any(tokens, ("hujjat", "matn"))):
+        q = _clean(tokens, ("o'qi", "oqi", "o'qib", "oqib", "ber", "fayl", "hujjat", "matn", "ayt"))
+        if q:
+            return "read_file", {"query": q}
+
+    # Nusxalash
+    if any(t.startswith(("nusxa", "kopiya")) for t in tokens):
+        dest = [t for t in tokens if _is_folder_ref(t)]
+        q = _clean(tokens, ("nusxa", "kopiya", "ol", "qil", "fayl", "ko'chirib", "kochirib"))
+        if q and dest:
+            return "copy_file", {"query": q, "folder": _folder_key(dest)}
+
+    # Nomini o'zgartirish: "hisobot faylining nomini yangi nom ga o'zgartir"
+    if _any(tokens, ("o'zgart", "ozgart", "almashtir")) and any(t.startswith("nom") for t in tokens):
+        i = next(i for i, t in enumerate(tokens) if t.startswith("nom"))
+        q = _clean(tokens[:i], ("fayl", "ning"))
+        new = " ".join(t for t in tokens[i + 1:] if not t.startswith(("o'zgart", "ozgart", "almashtir"))
+                       and t not in ("ga", "deb", "qil", "ni"))
+        if q and new:
+            return "rename_file", {"query": q, "new_name": new}
+
+    # Papka yaratish
+    if any(t.startswith("papka") for t in tokens) and _any(tokens, ("yarat", "yasa", "tuz", "oching", "och")) and _any(
+            tokens, ("yarat", "yasa", "tuz")):
+        key = _folder_key([t for t in tokens if not t.startswith("papka")]) or "Documents"
+        if any(t.startswith("nom") for t in tokens):
+            i = next(i for i, t in enumerate(tokens) if t.startswith("nom"))
+            name = " ".join(t for t in tokens[i + 1:] if t not in ("ga", "deb", "qil"))
+        else:
+            name = " ".join(t for t in tokens if not t.startswith(("papka", "yarat", "yasa", "tuz", "yangi", "bitta"))
+                            and not _is_folder_ref(t) and t not in FILLER)
+        name = " ".join(w[:1].upper() + w[1:] for w in name.split())
+        if name:
+            return "make_folder", {"folder": key, "name": name}
+
+    # Zip qilish
+    if any(t.startswith(("zip", "arxivla", "siq")) for t in tokens):
+        q = _clean(tokens, ("zip", "arxivla", "siq", "qil", "papka", "fayl"))
+        if q:
+            return "zip_item", {"query": q}
+    return None
+
+
+KB_WORDS = ("klavi", "klavu", "keyboard")
+KB_LANGS = (
+    ("ru", ("rus", "russ")), ("en", ("ingliz", "angliy", "english")), ("uz", ("o'zbek", "ozbek", "uzbek", "lotin")),
+)
+
+
+def _route_keyboard(tokens):
+    kb = any(t.startswith(KB_WORDS) for t in tokens)
+    switch = any(t.startswith("til") for t in tokens) and any(
+        t.startswith(("o'tkaz", "otkaz", "almashtir", "o'zgart", "ozgart")) for t in tokens)
+    if not (kb or switch):  # "klaviatura tilini ..." yoki "tilni inglizchaga o'tkaz"
+        return None
+    for code, prefixes in KB_LANGS:
+        if any(t.startswith(prefixes) for t in tokens) or (code == "ru" and "ru" in tokens):
+            return "keyboard_layout", {"lang": code}
+    if any(t.startswith(("til", "almashtir", "o'tkaz", "otkaz", "o'zgart", "ozgart")) for t in tokens):
+        return "keyboard_layout", {"lang": "next"}
+    return None
+
+
+def _route_pro(tokens):
+    comp = _any(tokens, COMPUTER_WORDS)
+
+    kb = _route_keyboard(tokens)
+    if kb:
+        return kb
+
+    if _any(tokens, TG_NAMES):
+        tg = _route_telegram(tokens)
+        if tg:
+            return tg
+    docs = _route_docs(tokens)
+    if docs:
+        return docs
+
+    # YouTube'da video qo'yish: "youtubeda Shaxzoda qo'shig'ini qo'y"
+    if _any(tokens, YT_NAMES) and _any(tokens, PLAY_VERBS) and not _any(tokens, SEARCH_PREFIXES):
+        drop = YT_NAMES + PLAY_VERBS
+        words = [t for t in tokens if not t.startswith(drop) and t not in FILLER
+                 and t not in ("video", "videoni", "videosini", "bitta", "boshla")]
+        query = " ".join(words).strip()
+        if query:
+            return "youtube_play", {"query": query}
+
+    # Windows sozlamalari: "bluetooth sozlamalarini och"
+    if _any(tokens, SETTINGS_WORDS):
+        for key, aliases in SETTINGS_KEYS.items():
+            if _any(tokens, aliases):
+                return "settings_page", {"key": key}
+
+    # Qorong'i / yorug' rejim
+    if _any(tokens, ("rejim", "tema", "mode", "theme")):
+        if _any(tokens, ("qorong'i", "qorongi", "dark", "tungi")):
+            return "dark_mode", {"on": True}
+        if _any(tokens, ("yorug'", "yorug", "light", "kunduzgi")):
+            return "dark_mode", {"on": False}
+
+    # Qaysi dastur xotirani yeyapti
+    if _any(tokens, ("qaysi",)) and _any(tokens, ("dastur", "ilova")) and _any(
+            tokens, ("xotira", "protsessor", "yeyap", "og'ir", "sekin", "band", "yuklayap")):
+        return "heavy_apps", {}
+
+    # Keraksiz fayllarni tozalash (tasdiq brain.py da)
+    if _any(tokens, CLEAN_WORDS) and _any(tokens, ("tozala", "o'chir", "ochir", "tozalab")):
+        return "clean_temp", {}
+
+    # Xavfsizlik: tekshirish va virus skanerlash
+    if _any(tokens, SECURITY_WORDS):
+        if _any(tokens, SCAN_WORDS) and _any(tokens, ("virus", "antivirus", "skaner", "scan")):
+            return "quick_scan", {}
+        return "security_check", {}
+
+    # Kompyuterdagi muammolarni topish
+    if _any(tokens, DIAG_WORDS) and (comp or _any(tokens, ("sekin", "qot", "qotib", "qotyap", "tormoz", "osil", "muammo", "diagnostika"))):
+        return "diagnose", {}
+    if comp and _any(tokens, ("tekshir", "tahlil", "holat")) and not _any(tokens, ("batareya", "zaryad")):
+        return "diagnose", {}
+    return None
+
+
 def route(text: str):
     tokens = _clean_tokens(text)
     if not tokens:
@@ -214,6 +508,11 @@ def route(text: str):
                     steps = max(1, min(25, int(t) // 2))  # bitta bosish ~2%
                     break
             return "volume", {"action": action, "steps": steps}
+
+    # 1a) Tekshiruv, xavfsizlik, YouTube'da video, sozlamalar
+    pro = _route_pro(tokens)
+    if pro:
+        return pro
 
     # 1b) Noutbuk haqida ma'lumot: zaryad, yuklama, xususiyatlar, vaqt
     if _any(tokens, BATTERY_WORDS):

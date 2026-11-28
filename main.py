@@ -26,6 +26,7 @@ if sys.stdout is None or sys.stderr is None:  # .exe oynasiz rejimida print() qu
 
 import config  # noqa: E402
 import confirm  # noqa: E402
+import tools_docs  # noqa: E402
 import tools_pc  # noqa: E402
 import voice  # noqa: E402
 from brain import Brain  # noqa: E402
@@ -278,16 +279,21 @@ def main() -> None:
         return
 
     brain = Brain()
+
+    def _announce(text: str) -> None:  # eslatma vaqti kelganda aytadi
+        with _reply_lock:
+            print(f"{config.ASSISTANT_NAME}: {text}\n")
+            if ui_hook:
+                ui_hook("bot", text)
+            voice.speak(text)
+
+    tools_docs.start_reminders(_announce)
     if args.gui:
         gui_mode(brain)
         return
     if args.background:
         background_mode(brain)
         return
-    if paths.FROZEN:  # .exe da menyu yo'q, to'g'ridan-to'g'ri oyna
-        gui_mode(brain)
-        return
-
 
     print(f"{config.ASSISTANT_NAME} ishga tushdi.")
     choice = input("Rejim: 1 - yozib, 2 - mikrofon bilan, 3 - fonda (tray), 4 - oyna [1/2/3/4]: ").strip()

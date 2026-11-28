@@ -15,6 +15,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Papkalarni korsatish
+        shell: pwsh
+        run: |
+          Get-ChildItem -Directory | ForEach-Object { $_.Name }
+          Get-ChildItem -Recurse -File -Include *.jpg,*.png,index.html | ForEach-Object { $_.FullName }
+
       - name: Kutubxonalarni o'rnatish
         shell: pwsh
         run: |
@@ -25,19 +31,19 @@ jobs:
       - name: EXE yig'ish
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onedir --noconsole --name QoraShahzoda `
-            --add-data "assets;assets" `
-            --collect-all customtkinter `
-            --collect-all _sounddevice_data `
-            --collect-all ddgs `
-            --collect-all primp `
-            --collect-data certifi `
-            --hidden-import pystray._win32 `
-            --hidden-import tools_apps `
-            --hidden-import tools_system `
-            --hidden-import tools_info `
-            --hidden-import tools_web `
-            main.py
+          $opts = @('--noconfirm','--clean','--onedir','--noconsole','--name','QoraShahzoda',
+            '--collect-all','customtkinter','--collect-all','_sounddevice_data',
+            '--collect-all','ddgs','--collect-all','primp','--collect-data','certifi',
+            '--hidden-import','pystray._win32','--hidden-import','tools_apps',
+            '--hidden-import','tools_system','--hidden-import','tools_info','--hidden-import','tools_web',
+            '--hidden-import','tools_pro','--hidden-import','tools_docs','--hidden-import','tools_tg',
+            '--collect-data','docx')
+          # assets papkasi qanday yozilgan bo'lmasin (assets, assests, ...) hammasini qo'shamiz
+          Get-ChildItem -Directory -Filter 'ass*' | ForEach-Object {
+            $opts += '--add-data'
+            $opts += ($_.Name + ';' + $_.Name)
+          }
+          pyinstaller @opts main.py
 
       - uses: actions/upload-artifact@v4
         with:

@@ -9,3 +9,5 @@ psutil
 pystray
 Pillow
 customtkinter
+telethon
+python-docx

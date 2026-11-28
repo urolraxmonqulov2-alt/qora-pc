@@ -7,6 +7,9 @@ import config
 import tools_apps
 import tools_info
 import tools_pc
+import tools_docs
+import tools_pro
+import tools_tg
 import tools_system
 import tools_web
 import cloud
@@ -194,6 +197,90 @@ def run_tool(name: str, args: dict) -> str:
             return tools_pc.press_enter()
         if name == "dictation":
             return tools_pc.dictation(args["action"])
+        if name == "diagnose":
+            return tools_pro.diagnose()
+        if name == "security_check":
+            return tools_pro.security_check()
+        if name == "heavy_apps":
+            return tools_pro.heavy_apps()
+        if name == "quick_scan":
+            if not ask_confirmation("Kompyuterni tezkor virus skanerlashni boshlaymizmi? Bir necha daqiqa oladi."):
+                return "Bekor qilindi."
+            return tools_pro.quick_scan()
+        if name == "clean_temp":
+            mb = tools_pro.temp_size() / (1024 ** 2)
+            if mb < 1:
+                return "Tozalaydigan vaqtinchalik fayl deyarli yo'q."
+            if not ask_confirmation(f"Taxminan {mb:.0f} megabayt vaqtinchalik fayllarni o'chirasizmi?"):
+                return "Bekor qilindi."
+            return tools_pro.clean_temp()
+        if name == "youtube_play":
+            return tools_pro.youtube_play(args["query"])
+        if name == "settings_page":
+            return tools_pro.settings_page(args["key"])
+        if name == "keyboard_layout":
+            return tools_pro.keyboard_layout(args["lang"])
+        if name == "dark_mode":
+            return tools_pro.dark_mode(bool(args["on"]))
+        # ---- Telegram (xabar va fayl yuborish har doim tasdiq bilan)
+        if name in ("tg_send", "tg_send_file", "tg_unread", "tg_read"):
+            try:
+                if name == "tg_unread":
+                    return tools_tg.unread()
+                chat_id, shown = tools_tg.find_chat(args["contact"])
+                if name == "tg_read":
+                    return tools_tg.read_last(chat_id, shown)
+                if name == "tg_send":
+                    if not ask_confirmation(f"{shown} ga «{args['text']}» xabarini yuborasizmi?"):
+                        return "Bekor qilindi."
+                    return tools_tg.send(chat_id, args["text"])
+                path = tools_pc.resolve_file(args["query"])
+                if not path:
+                    return f"'{args['query']}' nomli fayl topilmadi."
+                if not ask_confirmation(f"{os.path.basename(path)} faylini {shown} ga yuborasizmi?"):
+                    return "Bekor qilindi."
+                return tools_tg.send_file(chat_id, path)
+            except tools_tg.TgError as e:
+                return str(e)
+        # ---- hujjatlar, fayl amallari, eslatmalar
+        if name == "create_doc":
+            return tools_docs.create_doc(args.get("topic", ""))
+        if name == "read_file":
+            return tools_docs.read_file(args["query"])
+        if name == "copy_file":
+            path = tools_pc.resolve_file(args["query"])
+            if not path:
+                return f"'{args['query']}' nomli fayl topilmadi."
+            dest = tools_pc.FOLDER_UZ.get(args["folder"], args["folder"])
+            if not ask_confirmation(f"{os.path.basename(path)} faylidan {dest} papkasiga nusxa olasizmi?"):
+                return "Bekor qilindi."
+            return tools_docs.copy_file(path, args["folder"])
+        if name == "rename_file":
+            path = tools_pc.resolve_file(args["query"])
+            if not path:
+                return f"'{args['query']}' nomli fayl topilmadi."
+            if not ask_confirmation(f"{os.path.basename(path)} faylining nomini {args['new_name']} qilasizmi?"):
+                return "Bekor qilindi."
+            return tools_docs.rename_file(path, args["new_name"])
+        if name == "make_folder":
+            return tools_docs.make_folder(args["folder"], args["name"])
+        if name == "zip_item":
+            return tools_docs.zip_item(args["query"])
+        if name == "add_note":
+            return tools_docs.add_note(args.get("text", ""))
+        if name == "read_notes":
+            return tools_docs.read_notes()
+        if name == "list_reminders":
+            return tools_docs.list_reminders()
+        if name == "clear_reminders":
+            if not ask_confirmation("Hamma eslatmalarni o'chirasizmi?"):
+                return "Bekor qilindi."
+            return tools_docs.clear_reminders()
+        if name == "remind":
+            text = args.get("text", "")
+            if "seconds" in args:
+                return tools_docs.remind_in(args["seconds"], text)
+            return tools_docs.remind_at(args["hour"], args["minute"], text, args.get("tomorrow", False))
         if name == "volume":
             return tools_system.volume(args["action"], args.get("steps", 5))
         if name == "power":

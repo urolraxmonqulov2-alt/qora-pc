@@ -161,6 +161,53 @@ def ask_cloud(question: str, context: str = "", history=None):
     return None
 
 
+def generate(prompt: str, system: str = "", max_tokens: int = 3000):
+    """Uzun matn yozdirish (hujjat va h.k.): tozalamasdan to'liq matnni qaytaradi yoki None."""
+    global last_error
+    last_error = ""
+    key = _load_key()
+    if not key:
+        last_error = "nokey"
+        return None
+    payload = {
+        "model": config.CLOUD_MODEL,
+        "messages": ([{"role": "system", "content": system}] if system else [])
+        + [{"role": "user", "content": prompt}],
+        "temperature": 0.4,
+        "max_completion_tokens": max_tokens,
+    }
+    if config.CLOUD_MODEL.startswith("openai/gpt-oss"):
+        payload["reasoning_effort"] = "low"
+    req = urllib.request.Request(
+        config.CLOUD_BASE_URL.rstrip("/") + "/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                 "User-Agent": "QoraShahzoda/1.0"},
+        method="POST",
+    )
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, timeout=60, context=_ssl_context()) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            text = (data["choices"][0]["message"].get("content") or "").strip()
+            if not text:
+                last_error = "empty"
+            return text or None
+        except urllib.error.HTTPError as e:
+            if e.code in (500, 502, 503, 504) and attempt == 1:
+                time.sleep(1.5)
+                continue
+            last_error = {401: "key", 403: "key", 404: "model", 429: "limit"}.get(e.code, "other")
+            return None
+        except Exception:
+            if attempt == 1:
+                time.sleep(1.5)
+                continue
+            last_error = "network"
+            return None
+    return None
+
+
 if __name__ == "__main__":
     # Alohida sinash: python cloud.py
     if not _load_key():
