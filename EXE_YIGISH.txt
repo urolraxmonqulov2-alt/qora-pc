@@ -1,0 +1,17 @@
+EXE YIG'ISH (GitHub orqali, 10 daqiqa)
+
+1. Fayllarni JarvisAI papkasiga nusxalang (club*.py, club_panel.html, router.py, brain.py, main.py, icon.ico).
+   .github\workflows\build-exe.yml ni ham loyihadagi .github\workflows\ papkasiga qo'ying (eskisining ustiga).
+2. PyCharm terminali:
+     git add .
+     git commit -m "kompyuterxona"
+     git push
+   (.env va *.session GitHub'ga ketmaydi - .gitignore da bor. Repo PRIVATE bo'lsin.)
+3. GitHub > repo > Actions > "Build EXE" > yashil bo'lguncha kuting.
+4. Pastida Artifacts: 
+     qora-shahzoda-exe  -> admin kompyuter uchun (QoraShahzoda papkasi)
+     qora-klient-exe    -> mijozlar uchun (QoraKlient.exe + klient.txt namunasi)
+5. Admin: QoraShahzoda papkasiga .env va qora_tg.session ni qo'ying; .env ga CLUB_MODE=1.
+   Ishga tushgach data\club_panel.txt da panel manzili va token bo'ladi.
+6. Mijozlar: QoraKlient.exe + klient.txt (SERVER, TOKEN, ID har birida har xil).
+   Bir marta:  QoraKlient.exe --install-autostart

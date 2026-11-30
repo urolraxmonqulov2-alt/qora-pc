@@ -37,7 +37,13 @@ def start() -> str:
     _started = True
     ip = club_server.local_ip()
     print(f"[Kompyuterxona] panel: http://{ip}:{port}/   token: {token}")
-    return f"Kompyuterxona serveri ishga tushdi: http://{ip}:{port}"
+    try:  # .exe da konsol yo'q: manzil va tokenni faylga ham yozamiz
+        import paths
+        with open(os.path.join(paths.app_dir(), "data", "club_panel.txt"), "w", encoding="utf-8") as f:
+            f.write(f"Panel: http://{ip}:{port}/\nToken: {token}\nMijozlar uchun SERVER={ip}:{port}\n")
+    except OSError:
+        pass
+    return f"Kompyuterxona serveri ishga tushdi: {ip}, {port}-port. Manzil va token data papkasidagi club_panel.txt faylida."
 
 
 def info() -> str:
