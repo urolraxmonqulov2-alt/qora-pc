@@ -26,6 +26,7 @@ if sys.stdout is None or sys.stderr is None:  # .exe oynasiz rejimida print() qu
 
 import config  # noqa: E402
 import confirm  # noqa: E402
+import router
 import tools_docs  # noqa: E402
 import tools_pc  # noqa: E402
 import voice  # noqa: E402
@@ -121,7 +122,11 @@ def log_crash() -> None:
 
 
 # ---------- ovozli suhbat tsikli ----------
+FOLLOWUP_SECONDS = 25  # buyruqdan keyin shuncha vaqt "Qora shahzoda" demasdan buyruq berish mumkin
+
+
 def voice_loop(brain, ears, find_wake_word, stop, state, on_exit=None) -> None:
+    awake_until = 0.0
     while not stop.is_set():
         try:
             if not state.get("listening", True):
@@ -143,7 +148,13 @@ def voice_loop(brain, ears, find_wake_word, stop, state, on_exit=None) -> None:
             print(f"[Eshitildi] {heard}")
             woke, command = find_wake_word(heard)
             if not woke:
-                continue
+                # Suhbat oynasi: oxirgi buyruqdan keyin FOLLOWUP_SECONDS davomida uyg'otish so'zi shart emas,
+                # lekin faqat tanilgan buyruqlar bajariladi (tasodifiy gap-so'zlar e'tiborsiz qoladi)
+                if time.time() < awake_until and router.route(heard):
+                    print("[Suhbat oynasi] uyg'otish so'zisiz qabul qilindi")
+                    command = heard
+                else:
+                    continue
 
             if not command:
                 voice.speak("Eshitaman, xo'jayin.")
@@ -165,6 +176,7 @@ def voice_loop(brain, ears, find_wake_word, stop, state, on_exit=None) -> None:
                     on_exit()
                 return
             reply_to(brain, command)
+            awake_until = time.time() + FOLLOWUP_SECONDS
         except KeyboardInterrupt:
             raise
         except Exception as e:  # fonda bitta xato butun dasturni o'chirmasin
@@ -288,6 +300,17 @@ def main() -> None:
             voice.speak(text)
 
     tools_docs.start_reminders(_announce)
+    try:
+        import tg_auto
+        tg_auto.start(_announce)  # Telegram'ga kelgan xabarlarni kuzatish
+    except Exception as e:
+        print(f"[Telegram] kuzatuv ishlamadi: {e}")
+    try:
+        import club
+        if club.enabled():
+            _announce(club.start())
+    except Exception as e:
+        print(f"[Kompyuterxona] ishga tushmadi: {e}")
     if args.gui:
         gui_mode(brain)
         return

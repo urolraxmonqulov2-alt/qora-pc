@@ -43,7 +43,9 @@ def _need_windows() -> str:
 # Aytilishi -> Windows'dagi nomi (bir nechta variant bo'lishi mumkin)
 APP_ALIASES = {
     "xrom": ["chrome"], "hrom": ["chrome"], "chrome": ["chrome"],
-    "fotoshop": ["photoshop"], "photoshop": ["photoshop"],
+    "fotoshop": ["photoshop"], "photoshop": ["photoshop"], "fatashop": ["photoshop"],
+    "fotashop": ["photoshop"], "avtokad": ["autocad"], "avtocad": ["autocad"], "avtocard": ["autocad"],
+    "autocad": ["autocad"], "avtokard": ["autocad"],
     "vord": ["word"], "word": ["word"],
     "eksel": ["excel"], "exsel": ["excel"], "excel": ["excel"],
     "paverpoynt": ["powerpoint"], "pauerpoynt": ["powerpoint"],
@@ -62,7 +64,7 @@ PROC_HINTS = {
     "word": ["winword"], "excel": ["excel"], "powerpoint": ["powerpnt"],
     "calculator": ["calculator", "calculatorapp", "win32calc"], "kalkulyator": ["calculator", "calculatorapp"],
     "notepad": ["notepad"], "bloknot": ["notepad"], "chrome": ["chrome"], "telegram": ["telegram"],
-    "photoshop": ["photoshop"], "discord": ["discord"], "zoom": ["zoom"], "spotify": ["spotify"],
+    "photoshop": ["photoshop"], "autocad": ["acad"], "discord": ["discord"], "zoom": ["zoom"], "spotify": ["spotify"],
     "camera": ["windowscamera"], "settings": ["systemsettings"], "vlc": ["vlc"],
     "whatsapp": ["whatsapp"], "viber": ["viber"], "skype": ["skype"], "steam": ["steam"],
 }

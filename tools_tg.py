@@ -73,11 +73,18 @@ def _run(coro, timeout: int = 40):
             raise TgError("Telegram javob bermadi, internetni tekshiring.")
         if isinstance(e, (OSError, ConnectionError)):
             raise TgError("Telegram'ga ulanib bo'lmadi, internetni tekshiring.")
+        print(f"[Telegram] {name}: {e}")
+        if name == "OperationalError" or "locked" in str(e).lower():
+            raise TgError("Telegram sessiya fayli band. Dasturning boshqa nusxasi ochiq bo'lishi mumkin: "
+                          "hamma Qora Shahzoda oynalarini yoping va bittasini qayta oching.")
         raise TgError(f"Telegram xatosi: {name}")
 
 
+_alock = None
+
+
 async def _get_client():
-    global _client
+    global _client, _alock
     try:
         from telethon import TelegramClient
     except ImportError:
@@ -85,13 +92,16 @@ async def _get_client():
     api_id, api_hash = _env("TG_API_ID"), _env("TG_API_HASH")
     if not api_id or not api_hash or not api_id.isdigit():
         raise TgError(SETUP_HELP)
-    if _client is None:
-        _client = TelegramClient(SESSION, int(api_id), api_hash)
-    if not _client.is_connected():
-        await _client.connect()
-    if not await _client.is_user_authorized():
-        raise TgError("Telegram'ga kirilmagan. Terminalda python tg_login.py ni ishga tushiring.")
-    return _client
+    if _alock is None:
+        _alock = asyncio.Lock()
+    async with _alock:  # kuzatuvchi va buyruqlar bir vaqtda ulanishga urinmasin
+        if _client is None:
+            _client = TelegramClient(SESSION, int(api_id), api_hash)
+        if not _client.is_connected():
+            await _client.connect()
+        if not await _client.is_user_authorized():
+            raise TgError("Telegram'ga kirilmagan. Terminalda python tg_login.py ni ishga tushiring.")
+        return _client
 
 
 def _match(query: str, dialogs):
@@ -193,3 +203,56 @@ def read_last(chat_id, display: str, n: int = 3) -> str:
     if not items:
         return f"{display} bilan yozishma yo'q."
     return "; ".join(f"{who}: {txt}" for who, txt in items) + "."
+
+
+# ---------------------------------------------------------------- kelgan xabarlarni kuzatish
+def listen(handler) -> None:
+    """Shaxsiy chatga kelgan har bir xabar uchun handler(chat_id, nom, matn, matnli_mi)
+    alohida oqimda chaqiriladi. Guruh, kanal va botlar o'tkazib yuboriladi."""
+
+    async def go():
+        from telethon import events
+
+        c = await _get_client()
+
+        @c.on(events.NewMessage(incoming=True))
+        async def _on_new(event):
+            try:
+                if not event.is_private:
+                    return
+                sender = await event.get_sender()
+                if sender is None or getattr(sender, "bot", False) or getattr(sender, "is_self", False):
+                    return
+                if getattr(sender, "id", 0) == 777000:  # Telegram xizmat xabarlari
+                    return
+                name = " ".join(x for x in (getattr(sender, "first_name", None), getattr(sender, "last_name", None)) if x)
+                name = name or getattr(sender, "username", None) or "Noma'lum odam"
+                if event.raw_text:
+                    text, has_text = event.raw_text, True
+                else:
+                    text = "[rasm]" if event.photo else "[ovozli xabar]" if event.voice else "[fayl]" if event.file else "[xabar]"
+                    has_text = False
+                threading.Thread(target=handler, args=(event.chat_id, name, text, has_text), daemon=True).start()
+            except Exception:
+                pass
+
+    _run(go(), timeout=60)
+
+
+def context(chat_id, n: int = 6):
+    """Oxirgi n xabar: [{'out': bool, 'text': str, 'age': soniya}] (eskidan yangiga)."""
+    from datetime import datetime, timezone
+
+    async def go():
+        c = await _get_client()
+        msgs = await c.get_messages(chat_id, limit=n)
+        now = datetime.now(timezone.utc)
+        out = []
+        for m in reversed(list(msgs)):
+            if not (m.message or m.photo or m.voice or m.file):
+                continue
+            out.append({"out": bool(m.out), "text": (m.message or "[rasm/fayl]")[:300],
+                        "age": (now - m.date).total_seconds()})
+        return out
+
+    return _run(go())

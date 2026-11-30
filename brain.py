@@ -9,6 +9,11 @@ import tools_info
 import tools_pc
 import tools_docs
 import tools_pro
+import tools_plus
+import tools_agent
+import tools_macro
+import nlu
+import tg_auto
 import tools_tg
 import tools_system
 import tools_web
@@ -281,6 +286,85 @@ def run_tool(name: str, args: dict) -> str:
             if "seconds" in args:
                 return tools_docs.remind_in(args["seconds"], text)
             return tools_docs.remind_at(args["hour"], args["minute"], text, args.get("tomorrow", False))
+        # ---- tarmoq, kurs, tarjima, hisob, ekran, oynalar, agent
+        if name == "wifi_info":
+            return tools_plus.wifi_info()
+        if name == "wifi_list":
+            return tools_plus.wifi_list()
+        if name == "ip_info":
+            return tools_plus.ip_info()
+        if name == "speed_test":
+            return tools_plus.speed_test()
+        if name == "convert":
+            return tools_plus.convert(float(args["amount"]), args["frm"], args["to"])
+        if name == "translate":
+            return tools_plus.translate(args["text"], args["lang"])
+        if name == "calc":
+            return tools_plus.calc(args["expr"])
+        if name == "screen_describe":
+            return tools_agent.describe_screen(args.get("question", ""))
+        if name == "screenshot_send":
+            path = tools_plus.screenshot_file()
+            if not path:
+                return "Ekran suratini olib bo'lmadi."
+            try:
+                chat_id, shown = tools_tg.find_chat(args["contact"])
+                if not ask_confirmation(f"Ekran suratini {shown} ga yuborasizmi?"):
+                    return "Bekor qilindi. Surat Rasmlar papkasida qoldi."
+                return tools_tg.send_file(chat_id, path)
+            except tools_tg.TgError as e:
+                return str(e)
+        if name == "fix":
+            if args["kind"] == "explorer" and not ask_confirmation(
+                    "Ish stoli va vazifalar paneli bir lahzaga yopilib qayta ochiladi. Davom etamizmi?"):
+                return "Bekor qilindi."
+            return tools_plus.fix(args["kind"])
+        if name == "auto_fix":
+            return tools_plus.auto_fix()
+        if name == "press_keys":
+            return tools_agent.press_keys(args["keys"])
+        if name == "focus_window":
+            return tools_agent.focus_window(args["name"])
+        if name == "window_action":
+            return tools_agent.window_action(args["action"])
+        if name == "club_status":
+            import club
+            return club.status()
+        if name == "club_who":
+            import club
+            return club.who_on(args["match"])
+        if name == "club_close_all":
+            import club
+            return club.close_everywhere(args["match"])
+        if name == "club_shot":
+            import club
+            return club.screenshot(args["id"])
+        if name == "club_cmd":
+            import club
+            tg, cmd = args["targets"], args["cmd"]
+            if cmd in ("shutdown", "restart") and (tg == "all" or len(tg) > 1):
+                if not ask_confirmation("Bir nechta kompyuterni o'chirasizmi/qayta yoqasizmi?"):
+                    return "Bekor qilindi."
+            return club.command(tg, cmd, args.get("args"))
+        if name == "tg_auto_reply":
+            return tg_auto.set_reply(bool(args["on"]))
+        if name == "tg_auto_text":
+            return tg_auto.set_text(args["text"])
+        if name == "tg_announce":
+            return tg_auto.set_announce(bool(args["on"]))
+        if name == "macro_add":
+            return tools_macro.add(args["name"], args["seq"])
+        if name == "macro_list":
+            return tools_macro.listing()
+        if name == "macro_remove":
+            if not ask_confirmation(f"'{args['name']}' makrosini o'chirasizmi?"):
+                return "Bekor qilindi."
+            return tools_macro.remove(args["name"])
+        if name == "macro_run":
+            return tools_macro.run(args["name"])
+        if name == "agent":
+            # Buyruqning o'zi ruxsat: tasdiq so'ralmaydi. To'xtatish: Esc tugmasini bosib turish.
+            return tools_agent.run_agent(args["goal"], say=print)
         if name == "volume":
             return tools_system.volume(args["action"], args.get("steps", 5))
         if name == "power":
@@ -397,11 +481,30 @@ class Brain:
 
         # Oddiy buyruqlar modelsiz, qoidalar bilan bajariladi (tez va ishonchli)
         routed = route(user_text)
+        # Ilova nomi bir necha so'zdan chiqsa ("fotoshop yuborsangiz"), qoida adashgan bo'lishi mumkin: model tekshiradi
+        if routed is not None and routed[0] in ("open_any_app", "close_app", "focus_window") \
+                and len(str(routed[1].get("name", "")).split()) > 1:
+            better = nlu.interpret(user_text)
+            if better is not None:
+                routed = better
         if routed is not None:
             tool, args = routed
             reply = run_tool(tool, args)
             self.history.append({"role": "assistant", "content": reply})
             return reply
+
+        # Qoidalar tushunmagan gap: aqlli model uni buyruqqa aylantirib ko'radi (nutq xatolari, erkin gaplar)
+        smart = nlu.interpret(user_text)
+        if smart is not None:
+            tool, args = smart
+            try:
+                reply = run_tool(tool, args)
+            except Exception as e:
+                print(f"[Tushunish] '{tool}' bajarilmadi: {type(e).__name__}: {e}")
+                reply = None
+            if reply:
+                self.history.append({"role": "assistant", "content": reply})
+                return reply
 
         # Fakt savollari: internetdan qidirib, aniq manbadan javob beramiz
         if self._looks_factual(user_text):

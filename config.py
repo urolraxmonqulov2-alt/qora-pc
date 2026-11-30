@@ -16,6 +16,7 @@ SUMMARY_MODE = "extract"
 # Kalit yo'q bo'lsa yoki internet bo'lmasa, dastur o'zi mahalliy usulga o'tadi.
 # Komputer buyruqlari (youtube och, ovoz...) hech qachon bulutga yuborilmaydi.
 CLOUD_ENABLED = True
+NLU_ENABLED = True  # qoidalar tushunmagan gapni bulutli model buyruqqa aylantiradi
 
 # Bulut ishlamasa, kichik mahalliy model erkin suhbatda bema'ni gap to'qiydi.
 # Shuning uchun sukut bo'yicha o'chiq: bulut yo'q bo'lsa, dastur shuni ochiq aytadi.
@@ -33,10 +34,8 @@ MAX_HISTORY = 12
 DANGEROUS_ACTIONS = {"shutdown", "restart", "sleep"}
 
 SYSTEM_PROMPT = f"""Sen {ASSISTANT_NAME} nomli kompyuter yordamchisan.
-Foydalanuvchi o'zbek tilida va ingliz tilida gapiradi. Qisqa, vazmin va aniq javob ber.
+Foydalanuvchi o'zbek tilida gapiradi. Qisqa, vazmin va aniq javob ber.
 Kompyuterni boshqarish uchun berilgan vositalardan (tools) foydalan.
 Agar buyruq vositalarga mos kelmasa, oddiy suhbat qil, vosita chaqirma.
 Hech qachon vosita nomini o'zing to'qima.
-Fakt savollariga (kim, qachon, qancha, qayerda) xotirangdan javob berma, web_search vositasini ishlat.
-Sen Neo isimli shaxs tomonidan yaratilgansan. 
-Kompyuter sozlamalarini ham boshqarishing kerak. """
+Fakt savollariga (kim, qachon, qancha, qayerda) xotirangdan javob berma, web_search vositasini ishlat."""

@@ -426,6 +426,221 @@ def _route_keyboard(tokens):
     return None
 
 
+# ---------------------------------------------------------------- tarmoq, kurs, tarjima, hisob, ekran, oynalar, agent
+import tools_macro  # noqa: E402
+import tools_plus  # noqa: E402  (valyuta va til nomlari uchun)
+
+FIX_VERBS = ("tuzat", "tuzet", "to'g'irla", "togirla", "hal qil")
+KEY_TOKENS = {"ctrl", "kontrol", "control", "alt", "shift", "win", "enter", "esc", "tab", "space", "probel",
+              "delete", "backspace", "home", "end"}
+AGENT_APPS = ("photoshop", "fotoshop", "fatashop", "fotashop", "autocad", "avtokad", "avtocad", "avtocard",
+              "avtokard", "illustrator", "premiere", "blender", "word", "excel", "powerpoint", "chrome")
+TRANSLATE_DROP = ("tarjim", "qil", "so'zini", "gapni", "matnni", "buni", "ni", "ga", "ning")
+
+
+def _calc_expr(tokens, text):
+    """Hisoblash ifodasini ajratadi: '5 ko'paytirsa 3', '200 ning 15 foizi', '12 * 4'."""
+    raw = normalize_calc(text)
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ning|dan)\s*(\d+(?:[.,]\d+)?)\s*foiz", raw)
+    if m:
+        return f"{m.group(1)}*{m.group(2)}/100"
+    if re.search(r"\d\s*[-+*/x×÷^]\s*\d", text) and re.search(r"[\d)]\s*$|hisobla|necha|teng", text):
+        return text
+    nums = re.findall(r"\d+(?:[.,]\d+)?", raw)
+    if len(nums) < 2:
+        return None
+    words = " ".join(tokens)
+    if re.search(r"ko'payt|karra|marta|ko'paytir", words):
+        op = "*"
+    elif re.search(r"bo'l(?!adi)|bol(?:sa|ib)|ulush", words):
+        op = "/"
+    elif re.search(r"ayir|minus|kamayt", words):
+        op = "-"
+    elif re.search(r"qo'sh|qosh|plyus|plus|ortiqcha|jam", words):
+        op = "+"
+    else:
+        return None
+    return f"{nums[0]}{op}{nums[1]}"
+
+
+def normalize_calc(text):
+    return text.lower().replace("’", "'").replace("ʻ", "'")
+
+
+def _macro_name(token):
+    """Makros nomini topadi: 'sinovni', 'gazni' kabi qo'shimchali shakllar ham mos keladi."""
+    for name in tools_macro.names():
+        if token == name or (token.startswith(name) and token[len(name):] in ("ni", "ga", "ni", "ning", "i")):
+            return name
+    return None
+
+
+def _route_plus(tokens, text):
+    comp = _any(tokens, COMPUTER_WORDS)
+    joined = " ".join(tokens)
+
+    # Makroslar: "makros qo'sh kombo1 d f 1 2", "kombo1 bajar", "makros ro'yxat"
+    low = normalize_calc(text)
+    mm = re.search(r"mak(?:ro|ros|rosl\w*|ro's\w*)\s+(.*)", low)
+    if mm:
+        rest = mm.group(1).strip()
+        add = re.match(r"(?:qo'sh\w*|qosh\w*|yarat\w*|saqla\w*|add)\s+([\w']+)\s+(.+)", rest)
+        if add:
+            return "macro_add", {"name": add.group(1), "seq": add.group(2)}
+        if re.match(r"(?:ro'yxat|royxat|qaysi|list|ko'rsat|korsat)", rest):
+            return "macro_list", {}
+        rm = re.match(r"(?:o'chir\w*|ochir\w*|delete)\s+([\w']+)", rest)
+        if rm:
+            return "macro_remove", {"name": rm.group(1)}
+        first = rest.split()[0] if rest.split() else ""
+        hit = _macro_name(first)
+        if hit:
+            return "macro_run", {"name": hit}
+    if _any(tokens, ("bajar", "ishga", "boshla", "ishlat", "qil")):
+        for t in tokens:
+            hit = _macro_name(t)
+            if hit:
+                return "macro_run", {"name": hit}
+
+    # Telegram avtojavobi va xabar bildirish
+    mt = re.search(r"avto\w*\s*javob\w*\s+matn\w*\s*[:\-]?\s*(.+)", text, re.I | re.S)
+    if mt and any(t.startswith("telegram") for t in tokens):
+        return "tg_auto_text", {"text": mt.group(1).strip()}
+    auto_ctx = any(t.startswith("avtojavob") for t in tokens) or (
+        any(t.startswith("avto") for t in tokens) and any(t.startswith("javob") for t in tokens))
+    if any(t.startswith("telegram") for t in tokens) or auto_ctx:
+        off = _any(tokens, ("o'chir", "ochir", "to'xtat", "toxtat", "bekor", "yopish", "aytma", "bildirma", "o'chirib"))
+        on = _any(tokens, ("yoq", "yoqing", "yoqish", "yoqib", "boshla", "ishga", "ayt", "bildir", "ber", "qil"))
+        if auto_ctx and (off or on):
+            return "tg_auto_reply", {"on": not off}
+        if _any(tokens, ("kelsa", "bildir", "bildirma", "aytma")) and _any(tokens, ("xabar", "xabarlar", "xabarni")):
+            return "tg_announce", {"on": not off}
+
+    # Muammoni o'zi tuzatish
+    if _any(tokens, FIX_VERBS) or ("qayta" in tokens and "ishga" in tokens and _any(tokens, ("explorer", "provodnik"))):
+        if _any(tokens, ("internet", "wifi", "tarmoq", "vayfay")) or "wi" in tokens:
+            return "fix", {"kind": "internet"}
+        if _any(tokens, ("explorer", "provodnik", "vazifalar", "taskbar", "ish")) and not _any(tokens, ("sekin",)):
+            return "fix", {"kind": "explorer"}
+        if _any(tokens, ("tovush", "ovoz", "dinamik", "audio")):
+            return "fix", {"kind": "sound"}
+        if _any(tokens, ("sekin", "qot", "tormoz", "osil")):
+            return "fix", {"kind": "slow"}
+        if _any(tokens, ("muammo", "xato", "nosozlik")) or comp:
+            return "auto_fix", {}
+    if _any(tokens, ("explorer", "provodnik")) and "qayta" in tokens:
+        return "fix", {"kind": "explorer"}
+
+    # Tarmoq
+    if "ip" in tokens or _any(tokens, ("ipim", "ipimiz", "ip-manzil")):
+        return "ip_info", {}
+    if (_any(tokens, ("tezlik", "tezligi", "tezligini", "speed", "speedtest"))
+            and _any(tokens, ("internet", "wifi", "tarmoq", "speedtest", "speed"))) or "speedtest" in tokens:
+        return "speed_test", {}
+    if ("wifi" in tokens or "vayfay" in tokens or ("wi" in tokens and "fi" in tokens)) and not _any(tokens, SETTINGS_WORDS):
+        if _any(tokens, ("atrof", "mavjud", "qaysi", "ro'yxat", "royxat", "tarmoqlar", "topil")):
+            return "wifi_list", {}
+        return "wifi_info", {}
+
+    # Valyuta kursi
+    codes = [(i, tools_plus.currency_code(t)) for i, t in enumerate(tokens) if tools_plus.currency_code(t)]
+    if codes and _any(tokens, ("kurs", "necha", "qancha", "narx", "bo'ladi", "boladi", "teng")):
+        amount = 1.0
+        for t in tokens:
+            if re.fullmatch(r"\d+(?:[.,]\d+)?", t):
+                amount = float(t.replace(",", "."))
+                break
+        frm = codes[0][1]
+        to = codes[1][1] if len(codes) > 1 and codes[1][1] != frm else ("UZS" if frm != "UZS" else "USD")
+        return "convert", {"amount": amount, "frm": frm, "to": to}
+
+    # Tarjima
+    if _any(tokens, ("tarjim",)):
+        lang = None
+        rest = []
+        for t in tokens:
+            ln = tools_plus.lang_name(t)
+            if ln and not lang:
+                lang = ln
+                continue
+            if t.startswith(TRANSLATE_DROP) or t in ("va", "ni", "ga"):
+                continue
+            rest.append(t)
+        if rest:
+            return "translate", {"text": " ".join(rest), "lang": lang or "o'zbekcha"}
+
+    # Hisoblash
+    if _any(tokens, ("hisobla", "hisoblab")) or (
+            _any(tokens, ("necha", "natija", "teng")) and re.search(r"\d", text)):
+        expr = _calc_expr(tokens, text)
+        if expr:
+            return "calc", {"expr": expr}
+    elif re.search(r"\d\s*[+*/×÷]\s*\d", text) and len(tokens) <= 6:
+        return "calc", {"expr": text}
+
+    # Ekranni ko'rib tushuntirish
+    if _any(tokens, ("ekran",)) and _any(tokens, ("nima", "o'qi", "oqi", "tushuntir", "tahlil", "tavsifla", "ko'rsat")) \
+            and not _any(tokens, ("surat", "rasm", "skrin", "yorqin", "yoriq", "qulfla")) and "ko'rsat" not in tokens:
+        return "screen_describe", {"question": ""}
+    if _any(tokens, ("ekran",)) and _any(tokens, ("qarab",)) and _any(tokens, ("ayt", "tushuntir", "ber")) \
+            and not _any(tokens, ("bos", "och", "yoz")):
+        return "screen_describe", {"question": ""}
+
+    # Ekran suratini Telegramga yuborish
+    if (_any(tokens, ("skrin", "screenshot")) or (_any(tokens, ("ekran",)) and _any(tokens, ("surat", "rasm")))) \
+            and _any(tokens, TG_NAMES + SEND_VERBS):
+        skip = ("ekran", "surat", "rasm", "skrin", "screenshot") + TG_NAMES + SEND_VERBS
+        cand = [t for t in tokens if not t.startswith(skip) and t not in FILLER and t not in ("va", "ni", "ga")]
+        contact = _strip_dative(cand[-1]) if cand else "saqlangan"
+        return "screenshot_send", {"contact": contact}
+
+    # Oynalar: kattalashtirish, kichraytirish, stolni ko'rsatish
+    if _any(tokens, ("oyna", "oynani", "oynasi")) or _any(tokens, ("stol",)):
+        if _any(tokens, ("kattalasht", "kengayt", "to'liq", "toliq", "maksimal")):
+            return "window_action", {"action": "maximize"}
+        if _any(tokens, ("kichray", "yig'", "yig", "minimal", "yashir")):
+            return "window_action", {"action": "minimize"}
+        if _any(tokens, ("chapga",)):
+            return "window_action", {"action": "left"}
+        if _any(tokens, ("o'ngga", "ongga")):
+            return "window_action", {"action": "right"}
+    if _any(tokens, ("stol", "stolni")) and _any(tokens, ("ko'rsat", "korsat", "och")) and not _any(tokens, ("papka", "fayl", "ish")) \
+            and len(tokens) <= 3 and "stolni" in tokens:
+        return "window_action", {"action": "desktop"}
+    if "hamma" in tokens and _any(tokens, ("oyna",)) and _any(tokens, ("yig'", "yig", "kichray")):
+        return "window_action", {"action": "desktop"}
+
+    # Tugmalar kombinatsiyasi: "ctrl s bos", "f5 bos", "enter" alohida
+    if _any(tokens, ("bos",)) and not _any(tokens, ("tel", "klaviatura")):
+        keys = [t for t in tokens if t in KEY_TOKENS or re.fullmatch(r"f\d{1,2}", t) or (len(t) == 1 and t.isalnum())]
+        if keys:
+            return "press_keys", {"keys": "+".join(keys)}
+    if tokens in (["saqla"], ["saqlab", "qo'y"], ["saqlab", "qoy"], ["saqlagin"]):
+        return "press_keys", {"keys": "ctrl+s"}
+
+    # Oynaga o'tish: "photoshopga o't"
+    if _any(tokens, (), {"o't", "ot", "o'ting", "o'tgin", "oting", "switch"}) and not _any(tokens, ("til", "klaviatura", "tilni")):
+        rest = [t for t in tokens if t not in ("o't", "ot", "o'ting", "o'tgin", "oting", "switch")
+                and t not in FILLER and not t.startswith(("oyna", "ilova", "dastur"))]
+        if rest and len(rest) <= 2:
+            return "focus_window", {"name": " ".join(_strip_dative(t) for t in rest)}
+
+    # Agent: ekranga qarab o'zi bajaradi
+    if tokens and tokens[0].startswith(("vazifa", "topshiriq", "agent")) and len(tokens) > 2:
+        return "agent", {"goal": " ".join(tokens[1:])}
+    if "ekranga" in tokens and "qarab" in tokens and len(tokens) > 3:
+        return "agent", {"goal": " ".join(t for t in tokens if t not in ("ekranga", "qarab"))}
+    if _any(tokens, ("o'yin", "oyin")) and _any(tokens, ("o'yna", "oyna", "o'ynab")):
+        return "agent", {"goal": joined}
+    if _any(tokens, ("word", "hujjat")) and _any(tokens, ("yoz", "yarat", "tayyorla", "tuz")):
+        return None  # Word hujjat yaratish alohida, ishonchli yo'l bilan (create_doc)
+    app_loc = [t for t in tokens if t.startswith(AGENT_APPS) and t.endswith(("da", "dan", "ga"))]
+    if app_loc and len(tokens) >= 3 and not _any(tokens, ("yop", "och", "oching")) or (
+            app_loc and len(tokens) >= 4):
+        return "agent", {"goal": joined}
+    return None
+
+
 def _route_pro(tokens):
     comp = _any(tokens, COMPUTER_WORDS)
 
@@ -486,10 +701,69 @@ def _route_pro(tokens):
     return None
 
 
+
+# ---------------------------------------------------------------- kompyuterxona (CLUB_MODE=1 bo'lsa)
+CLUB_WORDS = ("kompyuterxona", "kompyuterxonani", "kompyuterxonada", "klub", "klubni", "mijoz", "mijozlar", "pk", "pklar")
+
+
+def _route_club(tokens, text):
+    import club
+    if not club.enabled():
+        return None
+    t = text.lower().replace("\u2019", "'").replace("`", "'")
+    has_club = any(w in tokens or any(x.startswith(w) for x in tokens) for w in ("kompyuterxona", "klub", "mijoz", "pk"))
+    plural = any(x.startswith("kompyuterlar") for x in tokens)
+    single = any(x.startswith("kompyuter") or x.startswith("pk") or x.startswith("mijoz") for x in tokens)
+    targets = club.parse_targets(t)
+    if has_club and _any(tokens, ("holat", "holati", "nechta", "ro'yxat", "royxat", "ahvol")):
+        return "club_status", {}
+    if _any(tokens, ("youtube", "yutub", "youtubeda", "yutubda", "youtubedagi", "yutubdagi")) and \
+            _any(tokens, ("kim", "qaysi", "kimlar")):
+        return "club_who", {"match": "YouTube"}
+    if _any(tokens, ("youtube", "yutub", "youtubeni", "yutubni", "youtubedan", "yutubdan")) and \
+            _any(tokens, ("yop", "yopib", "chiqar", "chiqarib", "o'chir", "ochir")) and (has_club or plural or (single and targets)):
+        if targets and targets != "all":
+            return "club_cmd", {"targets": targets, "cmd": "close_window", "args": {"match": "YouTube"}}
+        return "club_close_all", {"match": "YouTube"}
+    if not (has_club or plural or (single and targets)):
+        return None
+    if not targets:
+        return None
+    m = re.search(r"(?:xabar\w*|yoz\w*|ayt\w*)\s*[:\-]\s*(.+)", text, re.I | re.S)
+    if m and _any(tokens, ("xabar", "xabarni", "yoz", "yozib", "ayt", "ayting")):
+        return "club_cmd", {"targets": targets, "cmd": "message", "args": {"text": m.group(1).strip()}}
+    if _any(tokens, ("ekran", "ekranini", "skrin", "skrinshot", "ko'rsat", "korsat", "ko'r")) and targets != "all":
+        return "club_shot", {"id": targets[0]}
+    if _any(tokens, ("vaqt", "soat", "daqiqa", "minut", "seans")) or re.search(r"\d\s*(soat|daqiqa|min)", t):
+        mins = club.parse_minutes(t)
+        if _any(tokens, ("bekor", "tozala")):
+            return "club_cmd", {"targets": targets, "cmd": "clear_session", "args": {}}
+        if mins:
+            nums = [n for n in (targets if targets != "all" else [])]
+            if targets != "all" and len(nums) > 1:  # "3 5 ga 1 soat": oxirgi son vaqt bo'lishi mumkin
+                nums = [n for n in nums if n != str(mins // 60 if "soat" in t else mins)] or nums
+                targets = nums
+            cmd = "add_time" if _any(tokens, ("qo'sh", "qosh", "qo'shib", "qoshib", "yana", "uzaytir")) else "session"
+            return "club_cmd", {"targets": targets, "cmd": cmd, "args": {"minutes": mins}}
+    if _any(tokens, ("qulfla", "qulflab", "qulf", "qulflang", "blokla", "bloklab")):
+        return "club_cmd", {"targets": targets, "cmd": "lock", "args": {}}
+    if _any(tokens, ("qayta", "restart", "perezagruz")):
+        return "club_cmd", {"targets": targets, "cmd": "restart", "args": {}}
+    if _any(tokens, ("o'chir", "ochir", "o'chirib", "o'chiring", "shutdown", "o'chirsin")):
+        return "club_cmd", {"targets": targets, "cmd": "shutdown", "args": {}}
+    if _any(tokens, ("och", "ochib", "oching", "ochsin", "yoq", "yoqib", "ruxsat", "qulfni")):
+        return "club_cmd", {"targets": targets, "cmd": "unlock", "args": {}}
+    return None
+
+
 def route(text: str):
     tokens = _clean_tokens(text)
     if not tokens:
         return None
+
+    club_hit = _route_club(tokens, text)
+    if club_hit:
+        return club_hit
 
     # 1) Ovoz balandligi
     if _any(tokens, VOLUME_WORDS):
@@ -508,6 +782,11 @@ def route(text: str):
                     steps = max(1, min(25, int(t) // 2))  # bitta bosish ~2%
                     break
             return "volume", {"action": action, "steps": steps}
+
+    # 1a0) Tarmoq, kurs, tarjima, hisob, ekran, oynalar, agent
+    plus = _route_plus(tokens, text)
+    if plus:
+        return plus
 
     # 1a) Tekshiruv, xavfsizlik, YouTube'da video, sozlamalar
     pro = _route_pro(tokens)

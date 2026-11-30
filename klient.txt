@@ -1,0 +1,5 @@
+# Har bir mijoz kompyuterida: QoraKlient.exe yoniga shu faylni qo'ying va ID ni o'zgartiring
+SERVER=192.168.1.10:8765
+TOKEN=BU_YERGA_TOKEN
+ID=1
+START_LOCKED=1

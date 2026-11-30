@@ -31,12 +31,12 @@ jobs:
       - name: EXE yig'ish
         shell: pwsh
         run: |
-          $opts = @('--noconfirm','--clean','--onedir','--noconsole','--name','QoraShahzoda',
+          $opts = @('--noconfirm','--clean','--onedir','--noconsole','--name','QoraShahzoda','--icon','icon.ico',
             '--collect-all','customtkinter','--collect-all','_sounddevice_data',
             '--collect-all','ddgs','--collect-all','primp','--collect-data','certifi',
             '--hidden-import','pystray._win32','--hidden-import','tools_apps',
             '--hidden-import','tools_system','--hidden-import','tools_info','--hidden-import','tools_web',
-            '--hidden-import','tools_pro','--hidden-import','tools_docs','--hidden-import','tools_tg',
+            '--hidden-import','tools_pro','--hidden-import','tools_docs','--hidden-import','tools_tg','--hidden-import','tools_plus','--hidden-import','nlu','--hidden-import','tg_auto','--hidden-import','tools_macro','--hidden-import','tools_agent',
             '--collect-data','docx')
           # assets papkasi qanday yozilgan bo'lmasin (assets, assests, ...) hammasini qo'shamiz
           Get-ChildItem -Directory -Filter 'ass*' | ForEach-Object {
