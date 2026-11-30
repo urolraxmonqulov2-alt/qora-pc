@@ -720,15 +720,33 @@ def _route_club(tokens, text):
     if _any(tokens, ("youtube", "yutub", "youtubeda", "yutubda", "youtubedagi", "yutubdagi")) and \
             _any(tokens, ("kim", "qaysi", "kimlar")):
         return "club_who", {"match": "YouTube"}
-    if _any(tokens, ("youtube", "yutub", "youtubeni", "yutubni", "youtubedan", "yutubdan")) and \
-            _any(tokens, ("yop", "yopib", "chiqar", "chiqarib", "o'chir", "ochir")) and (has_club or plural or (single and targets)):
-        if targets and targets != "all":
-            return "club_cmd", {"targets": targets, "cmd": "close_window", "args": {"match": "YouTube"}}
-        return "club_close_all", {"match": "YouTube"}
     if not (has_club or plural or (single and targets)):
         return None
     if not targets:
         return None
+    CLOSE_V = ("yop", "yopib", "yoping", "yopsin", "chiqar", "chiqarib", "chiqaring", "o'chir", "ochir", "o'chirib")
+    if targets and _any(tokens, CLOSE_V) and not _any(tokens, ("qulfla", "qayta", "xabar", "ekran", "ekranini")):
+        noise = {"hamma", "barcha", "hammasi", "hammasini", "kompyuterxona", "klub", "mijoz", "pk", "va", "dan", "da", "ga",
+                 "ni", "ning", "dastur", "dasturni", "dasturlarni", "oyna", "oynani", "oynalarni", "narsani", "narsa", "yop",
+                 "yopib", "yoping", "yopsin", "chiqar", "chiqarib", "chiqaring", "o'chir", "ochir", "o'chirib", "hammasidan"}
+        words = []
+        for x in tokens:
+            if x.isdigit() or any(x.startswith(p) for p in ("kompyuter", "mijoz", "pk")) or x in noise or x in ("qilib", "qil"):
+                continue
+            for suf in ("dagi", "ni", "ning", "dan", "ga", "da"):
+                if x.endswith(suf) and len(x) - len(suf) >= 3:
+                    x = x[:-len(suf)]
+                    break
+            words.append(x)
+        strong = _any(tokens, ("yop", "yopib", "yoping", "yopsin", "chiqar", "chiqarib", "chiqaring"))
+        if not (has_club or plural or single):
+            return None
+        if not words and not strong:
+            pass  # "hamma kompyuterlarni o'chir" -> o'chirish (pastda)
+        elif not words and _any(tokens, ("narsani", "narsa", "dasturlarni", "dastur", "oynalarni", "oyna", "hamma", "barcha", "hammasi", "hammasini")):
+            return "club_cmd", {"targets": targets, "cmd": "close_all", "args": {}}
+        if words and (strong or True):
+            return "club_cmd", {"targets": targets, "cmd": "close_window", "args": {"match": " ".join(words)}}
     m = re.search(r"(?:xabar\w*|yoz\w*|ayt\w*)\s*[:\-]\s*(.+)", text, re.I | re.S)
     if m and _any(tokens, ("xabar", "xabarni", "yoz", "yozib", "ayt", "ayting")):
         return "club_cmd", {"targets": targets, "cmd": "message", "args": {"text": m.group(1).strip()}}

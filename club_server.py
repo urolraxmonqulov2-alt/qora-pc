@@ -24,7 +24,7 @@ ONLINE_SECONDS = 12         # shuncha vaqt xabar bermasa, "o'chiq" deb hisoblana
 CONFIG_FILE = os.path.join(paths.app_dir(), "data", "club.json")
 MAX_BODY = 2_500_000        # ekran surati uchun (taxminan 2,5 MB)
 ALLOWED_CMDS = {"lock", "unlock", "shutdown", "restart", "message", "session", "add_time",
-                "screenshot", "close_window", "kill_process", "clear_session"}
+                "screenshot", "close_window", "kill_process", "clear_session", "close_all"}
 
 _lock = threading.Lock()
 pcs = {}                    # id -> {"name","ip","last","status","queue","shot","shot_time"}

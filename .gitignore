@@ -9,3 +9,7 @@ dist/
 *.spec
 data/
 *.session
+*.session
+*.session-journal
+data/club.json
+data/club_panel.txt

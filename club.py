@@ -121,9 +121,10 @@ def who_on(match: str) -> str:
 
 
 def close_everywhere(match: str) -> str:
+    """Hamma kompyuterda `match` ochiq bo'lsa yopadi (faqat sarlavhasida bor kompyuterlarda)."""
     hits = [p["id"] for p in club_server.snapshot() if p["online"] and match.lower() in p["title"].lower()]
     if not hits:
-        return f"{match} ochiq turgan kompyuter yo'q."
+        return f"{match} faol oynada ochiq turgan kompyuter yo'q."
     club_server.send_command(hits, "close_window", {"match": match})
     return f"{match} {_fmt(hits)}-kompyuterlarda yopildi."
 
@@ -131,9 +132,11 @@ def close_everywhere(match: str) -> str:
 # ---------------------------------------------------------------- matndan tushunish (router uchun)
 def parse_targets(text: str):
     t = text.lower()
-    if re.search(r"\b(hamma|barcha|hammasi|hammasini)\b", t):
-        return "all"
     nums = re.findall(r"\b(\d{1,3})\b", t)
+    if nums and not re.search(r"\d\s*(soat|daqiqa|minut|min)\b", t):
+        return nums
+    if re.search(r"\b(hamma\w*|barcha\w*)\b", t):
+        return "all"
     return nums or None
 
 

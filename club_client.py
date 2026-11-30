@@ -143,6 +143,51 @@ def close_windows(match: str) -> int:
     return len(found)
 
 
+ALIASES = {  # nom -> (oyna sarlavhasida qidiriladigan so'z, jarayon nomlari)
+    "brauzer": ("", ["chrome", "msedge", "firefox", "opera", "brave", "yandex", "vivaldi"]),
+    "xrom": ("Chrome", ["chrome"]), "chrome": ("Chrome", ["chrome"]),
+    "yutub": ("YouTube", []), "youtube": ("YouTube", []),
+    "telegram": ("Telegram", ["telegram"]), "tg": ("Telegram", ["telegram"]),
+    "oyin": ("", []),
+}
+KEEP_TITLES = ("program manager", "qoraklient", "task switching", "windows input experience", "settings")
+
+
+def close_all() -> int:
+    """Hamma ochiq oynalarni yopadi (qulf ekrani va tizim oynalaridan tashqari)."""
+    if not IS_WIN or DRY:
+        print("[DRY] close_all")
+        return 0
+    found = []
+    cb_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, _):
+        if _u32.IsWindowVisible(hwnd):
+            t = _title(hwnd)
+            if t and not any(k in t.lower() for k in KEEP_TITLES):
+                found.append(hwnd)
+        return True
+
+    _u32.EnumWindows(cb_type(cb), 0)
+    for hwnd in found:
+        _u32.PostMessageW(hwnd, 0x0010, 0, 0)
+    return len(found)
+
+
+def close_by_name(name: str) -> int:
+    """Nom bo'yicha yopadi: avval oyna sarlavhasi, topilmasa jarayon nomi."""
+    key = (name or "").strip().lower()
+    title, procs = ALIASES.get(key, (name.strip(), [key] if key else []))
+    n = 0
+    if title:
+        n = close_windows(title)
+    if not n:
+        for p in procs:
+            if kill_process(p):
+                n += 1
+    return n
+
+
 def kill_process(name: str) -> bool:
     name = re.sub(r"[^A-Za-z0-9._-]", "", name or "")
     if not name or not IS_WIN or DRY:
@@ -339,9 +384,12 @@ class Client:
             if jpg:
                 self._req(f"/api/shot?id={self.id}", jpg, raw=True)
         elif cmd == "close_window":
-            n = close_windows(str(a.get("match", ""))[:60])
+            n = close_by_name(str(a.get("match", ""))[:60])
             if n:
-                self.ui.message("Administrator oynani yopdi.", 5)
+                self.ui.message("Administrator dasturni yopdi.", 5)
+        elif cmd == "close_all":
+            if close_all():
+                self.ui.message("Administrator hamma oynalarni yopdi.", 5)
         elif cmd == "kill_process":
             kill_process(str(a.get("name", "")))
         elif cmd in ("shutdown", "restart"):

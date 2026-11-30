@@ -80,6 +80,8 @@ function card(p) {
   add('Ekran', () => showShot(id));
   add('Xabar', () => { const m=prompt('Xabar matni:'); if(m) cmd([id],'message',{text:m}); });
   add('YouTube yop', () => cmd([id],'close_window',{match:'YouTube'}));
+  add('Brauzer yop', () => cmd([id],'close_window',{match:'brauzer'}));
+  add('Hammasini yop', () => confirm('Shu kompyuterdagi hamma oynalar yopilsinmi?') && cmd([id],'close_all',{}));
   add('Qayta yoq', () => confirm(id+'-kompyuterni qayta yoqamizmi?') && cmd([id],'restart'));
   add("O'chir", () => confirm(id+"-kompyuterni o'chiramizmi?") && cmd([id],'shutdown'), 'red');
   d.append(top, t, l, b);
