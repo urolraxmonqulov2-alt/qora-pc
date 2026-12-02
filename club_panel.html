@@ -39,6 +39,7 @@
   <h1>Kompyuterxona</h1><span id="stat"></span>
   <button id="allLock">Hammasini qulfla</button>
   <button id="allUnlock">Hammasini och</button>
+  <button id="pairBtn">Yangi kompyuterlarni ulash (30 daq)</button>
   <button id="allMsg">Hammaga xabar</button>
   <button id="allOff" class="red">Hammasini o'chir</button>
 </header>
@@ -82,10 +83,39 @@ function card(p) {
   add('YouTube yop', () => cmd([id],'close_window',{match:'YouTube'}));
   add('Brauzer yop', () => cmd([id],'close_window',{match:'brauzer'}));
   add('Hammasini yop', () => confirm('Shu kompyuterdagi hamma oynalar yopilsinmi?') && cmd([id],'close_all',{}));
+  add('Telegram och', () => cmd([id],'open_app',{name:'telegram'}));
+  add('Xavfsizlik', () => showReport(id));
+  add('Chiqarib tashla', () => confirm(id+'-kompyuter ro\'yxatdan chiqarilsinmi? (qayta ulash uchun ruxsat kerak bo\'ladi)') && api('/api/admin', {action:'forget', id}).then(load), 'red');
   add('Qayta yoq', () => confirm(id+'-kompyuterni qayta yoqamizmi?') && cmd([id],'restart'));
   add("O'chir", () => confirm(id+"-kompyuterni o'chiramizmi?") && cmd([id],'shutdown'), 'red');
   d.append(top, t, l, b);
   return d;
+}
+
+async function showReport(id) {
+  const since = Date.now()/1000;
+  await cmd([id], 'report');
+  for (let i=0;i<20;i++) {
+    await new Promise(r=>setTimeout(r,1000));
+    const r = await api('/api/report?id='+encodeURIComponent(id));
+    if (r.ok) {
+      const j = await r.json();
+      if (j.time >= since - 2) {
+        const x = j.report, pr = [];
+        if (x.av === false) pr.push("Defender o'chiq");
+        else if (x.rt === false) pr.push("real vaqt himoyasi o'chiq");
+        if (x.sig_days >= 7) pr.push('baza '+x.sig_days+' kun eski');
+        if (x.scan_days >= 14) pr.push(x.scan_days+' kun skaner yo\'q');
+        if (x.fw_off && x.fw_off.length) pr.push('devor o\'chiq: '+x.fw_off.join(', '));
+        if (x.disk_free_gb != null && x.disk_free_gb < 10) pr.push('disk '+x.disk_free_gb+' GB');
+        if (x.ram_used_pct >= 90) pr.push('xotira '+x.ram_used_pct+'%');
+        alert(id+'-kompyuter: '+(pr.length ? 'MUAMMO: '+pr.join('; ') : 'muammo yo\'q')+
+              '\nDisk bo\'sh: '+x.disk_free_gb+' GB, xotira: '+x.ram_used_pct+'%, yoniq: '+x.uptime_h+' soat');
+        return;
+      }
+    }
+  }
+  alert('Hisobot kelmadi.');
 }
 
 async function showShot(id) {
@@ -112,6 +142,7 @@ function showApp(){ $('#login').hidden=true; $('#app').hidden=false; load(); }
 $('#go').onclick = () => { token = $('#tok').value.trim(); localStorage.setItem('club_token', token); showApp(); };
 $('#allLock').onclick = () => cmd('all','lock');
 $('#allUnlock').onclick = () => cmd('all','unlock');
+$('#pairBtn').onclick = async () => { const j = await (await api('/api/admin', {action:'pair_open', minutes:30})).json(); alert(j.msg + " Mijoz dasturini ishga tushirsangiz, o'zi ulanadi."); };
 $('#allMsg').onclick = () => { const m=prompt('Hammaga xabar:'); if(m) cmd('all','message',{text:m}); };
 $('#allOff').onclick = () => confirm("HAMMA kompyuterni o'chiramizmi?") && cmd('all','shutdown');
 token ? showApp() : showLogin();

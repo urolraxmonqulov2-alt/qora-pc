@@ -66,7 +66,7 @@ jobs:
       - name: Sozlama namunasi
         shell: pwsh
         run: |
-          "SERVER=192.168.1.10:8765`nTOKEN=BU_YERGA_TOKEN`nID=1`nSTART_LOCKED=1" | Set-Content dist/klient.txt
+          "# Hech narsa yozish shart emas" | Set-Content dist/klient.txt
       - uses: actions/upload-artifact@v4
         with:
           name: qora-klient-exe

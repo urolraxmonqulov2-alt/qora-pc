@@ -330,6 +330,27 @@ def run_tool(name: str, args: dict) -> str:
         if name == "club_status":
             import club
             return club.status()
+        if name == "club_pair":
+            import club
+            return club.pair_open() if args["on"] else club.pair_close()
+        if name == "club_forget":
+            import club
+            return club.forget(args["targets"])
+        if name == "club_startlock":
+            import club
+            return club.set_start_locked(bool(args["on"]))
+        if name == "club_open":
+            import club
+            return club.open_app(args["targets"], args["name"])
+        if name == "club_security":
+            import club
+            return club.security(args["targets"])
+        if name == "club_identify":
+            import club
+            return club.identify()
+        if name == "club_renumber":
+            import club
+            return club.renumber(args["old"], args["new"])
         if name == "club_who":
             import club
             return club.who_on(args["match"])

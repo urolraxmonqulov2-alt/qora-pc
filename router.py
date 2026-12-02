@@ -711,15 +711,31 @@ def _route_club(tokens, text):
     if not club.enabled():
         return None
     t = text.lower().replace("\u2019", "'").replace("`", "'")
+    if any(x.startswith(("ulash", "ulan", "ulang")) for x in tokens) and _any(tokens, ("ruxsat",)) and not _any(tokens, ("yop", "yopish")):
+        return "club_pair", {"on": True}
+    if any(x.startswith(("ulash", "ulan")) for x in tokens) and _any(tokens, ("yop", "yopish", "yopib", "to'xtat", "toxtat", "bekor")) \
+            and (any(x.startswith(("kompyuter", "yangi", "klub", "mijoz")) for x in tokens) or True):
+        return "club_pair", {"on": False}
+    if _any(tokens, ("yonganda", "yoqilganda", "yongan", "yonsa")) and any(x.startswith("qulf") for x in tokens):
+        return "club_startlock", {"on": not any(x.startswith(("qulflanma", "qulflama", "qulfsiz")) for x in tokens)}
     has_club = any(w in tokens or any(x.startswith(w) for x in tokens) for w in ("kompyuterxona", "klub", "mijoz", "pk"))
     plural = any(x.startswith("kompyuterlar") for x in tokens)
     single = any(x.startswith("kompyuter") or x.startswith("pk") or x.startswith("mijoz") for x in tokens)
     targets = club.parse_targets(t)
+    if _any(tokens, ("raqamini", "raqamlarini", "raqam", "raqamlar")) and (has_club or plural or single):
+        nums = re.findall(r"\b(\d{1,3})\b", t)
+        if len(nums) >= 2 and _any(tokens, ("qil", "qilib", "o'zgartir", "ozgartir", "ber", "qo'y", "qoy")):
+            return "club_renumber", {"old": nums[0], "new": nums[1]}
+        if _any(tokens, ("ko'rsat", "korsat", "ko'rsatsin", "chiqar", "ayt")):
+            return "club_identify", {}
     if has_club and _any(tokens, ("holat", "holati", "nechta", "ro'yxat", "royxat", "ahvol")):
         return "club_status", {}
     if _any(tokens, ("youtube", "yutub", "youtubeda", "yutubda", "youtubedagi", "yutubdagi")) and \
             _any(tokens, ("kim", "qaysi", "kimlar")):
         return "club_who", {"match": "YouTube"}
+    if _any(tokens, ("tashla", "tashlang", "unut", "unutib", "chiqarib")) and _any(tokens, ("tashla", "tashlang", "unut", "unutib")) \
+            and targets and (has_club or plural or single):
+        return "club_forget", {"targets": targets}
     if not (has_club or plural or (single and targets)):
         return None
     if not targets:
@@ -763,12 +779,35 @@ def _route_club(tokens, text):
                 targets = nums
             cmd = "add_time" if _any(tokens, ("qo'sh", "qosh", "qo'shib", "qoshib", "yana", "uzaytir")) else "session"
             return "club_cmd", {"targets": targets, "cmd": cmd, "args": {"minutes": mins}}
+    if _any(tokens, ("xavfsizlik", "xavfsizligini", "antivirus", "antivirusni", "himoya", "himoyasini", "virus", "virusni")):
+        if _any(tokens, ("skaner", "skanerni", "skanerlash", "skan", "boshla", "tekshirib")) and \
+                _any(tokens, ("boshla", "boshlang", "ishga", "yur", "skanerla", "skanerlang")):
+            return "club_cmd", {"targets": targets, "cmd": "scan", "args": {}}
+        return "club_security", {"targets": targets}
+    if _any(tokens, ("skaner", "skanerni", "skanerla", "skanerlang")) and _any(tokens, ("boshla", "boshlang", "ishga", "yur")):
+        return "club_cmd", {"targets": targets, "cmd": "scan", "args": {}}
     if _any(tokens, ("qulfla", "qulflab", "qulf", "qulflang", "blokla", "bloklab")):
         return "club_cmd", {"targets": targets, "cmd": "lock", "args": {}}
     if _any(tokens, ("qayta", "restart", "perezagruz")):
         return "club_cmd", {"targets": targets, "cmd": "restart", "args": {}}
     if _any(tokens, ("o'chir", "ochir", "o'chirib", "o'chiring", "shutdown", "o'chirsin")):
         return "club_cmd", {"targets": targets, "cmd": "shutdown", "args": {}}
+    OPEN_V = ("och", "ochib", "oching", "ochsin", "ishga", "tushir", "tushiring")
+    if _any(tokens, OPEN_V) and not _any(tokens, ("qulfni", "ruxsat")):
+        skip = {"hamma", "barcha", "hammasi", "hammasini", "kompyuterxona", "klub", "mijoz", "pk", "va", "dan", "da", "ga", "ni",
+                "ning", "och", "ochib", "oching", "ochsin", "ishga", "tushir", "tushiring", "dastur", "dasturni", "qilib", "qil",
+                "yoq", "yoqib", "bor", "ber"}
+        names = []
+        for x in tokens:
+            if x.isdigit() or x in skip or any(x.startswith(p) for p in ("kompyuter", "mijoz", "pk")):
+                continue
+            for suf in ("dagi", "ni", "ning", "dan", "ga", "da"):
+                if x.endswith(suf) and len(x) - len(suf) >= 3:
+                    x = x[:-len(suf)]
+                    break
+            names.append(x)
+        if names:
+            return "club_open", {"targets": targets, "name": " ".join(names)}
     if _any(tokens, ("och", "ochib", "oching", "ochsin", "yoq", "yoqib", "ruxsat", "qulfni")):
         return "club_cmd", {"targets": targets, "cmd": "unlock", "args": {}}
     return None

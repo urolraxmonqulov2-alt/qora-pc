@@ -26,7 +26,16 @@ def _env(name: str) -> str:
 
 
 def enabled() -> bool:
-    return _env("CLUB_MODE") == "1"
+    """CLUB_MODE=1 (.env) yoki data\\club.json fayli bor bo'lsa yoqiladi (.env siz ham ishlaydi). CLUB_MODE=0 o'chiradi."""
+    v = _env("CLUB_MODE")
+    if v == "0":
+        return False
+    if v == "1":
+        return True
+    try:
+        return os.path.exists(club_server.CONFIG_FILE)
+    except Exception:
+        return False
 
 
 def start() -> str:
@@ -36,19 +45,25 @@ def start() -> str:
     token, port = club_server.start()
     _started = True
     ip = club_server.local_ip()
-    print(f"[Kompyuterxona] panel: http://{ip}:{port}/   token: {token}")
+    ctoken = club_server.load_config()["client_token"]
+    print(f"[Kompyuterxona] panel: http://{ip}:{port}/   admin token: {token}")
     try:  # .exe da konsol yo'q: manzil va tokenni faylga ham yozamiz
         import paths
         with open(os.path.join(paths.app_dir(), "data", "club_panel.txt"), "w", encoding="utf-8") as f:
-            f.write(f"Panel: http://{ip}:{port}/\nToken: {token}\nMijozlar uchun SERVER={ip}:{port}\n")
+            f.write(f"Panel: http://{ip}:{port}/\nADMIN token (panel uchun, faqat sizda qolsin): {token}\n"
+                    f"MIJOZ tokeni (klient.txt ga): {ctoken}\nMijozlar uchun SERVER={ip}:{port} (yozmasangiz ham topadi)\n")
     except OSError:
         pass
-    return f"Kompyuterxona serveri ishga tushdi: {ip}, {port}-port. Manzil va token data papkasidagi club_panel.txt faylida."
+    msg = f"Kompyuterxona serveri ishga tushdi: {ip}, {port}-port."
+    left = club_server.pair_left()
+    if left:
+        msg += f" Yangi kompyuterlarni ulash {left // 60} daqiqaga ochiq: mijoz dasturini ishga tushiring."
+    return msg
 
 
 def info() -> str:
     cfg = club_server.load_config()
-    return f"Panel: http://{club_server.local_ip()}:{cfg['port']}/ ; token: {cfg['token']}"
+    return f"Panel: http://{club_server.local_ip()}:{cfg['port']}/ ; admin token data\\club_panel.txt da."
 
 
 def _fmt(ids) -> str:
@@ -85,7 +100,8 @@ def command(targets, cmd: str, args=None) -> str:
     names = {"lock": "qulflash", "unlock": "ochish", "shutdown": "o'chirish", "restart": "qayta yoqish",
              "message": "xabar", "session": "vaqt berish", "add_time": "vaqt qo'shish",
              "screenshot": "ekran surati", "close_window": "oynani yopish", "kill_process": "dasturni yopish",
-             "clear_session": "vaqtni bekor qilish"}
+             "clear_session": "vaqtni bekor qilish", "open_app": "dastur ochish", "scan": "antivirus skaneri",
+             "close_all": "hamma oynalarni yopish", "report": "xavfsizlik hisoboti"}
     return f"{label} «{names.get(cmd, cmd)}» buyrug'i yuborildi."
 
 
@@ -148,3 +164,109 @@ def parse_minutes(text: str):
     n = float(m.group(1).replace(",", "."))
     unit = m.group(2)
     return int(n * 60) if unit.startswith(("soat", "s")) else int(n)
+
+
+def identify() -> str:
+    """Har bir kompyuter ekranida o'z raqamini ko'rsatadi (stol raqamiga moslash uchun)."""
+    ids = [p["id"] for p in club_server.snapshot() if p["online"]]
+    if not ids:
+        return "Hozircha birorta mijoz kompyuter ulanmagan."
+    for i in ids:
+        club_server.send_command([i], "message", {"text": f"Kompyuter raqami: {i}", "seconds": 20})
+    return f"{len(ids)} ta kompyuter ekranida o'z raqami chiqdi."
+
+
+def renumber(old: str, new: str) -> str:
+    return club_server.renumber(old, new)
+
+
+# ---------------------------------------------------------------- dastur ochish
+APP_NAMES = ("telegram", "chrome", "xrom", "brauzer", "edge", "firefox", "opera", "notepad", "bloknot", "kalkulyator",
+             "calc", "paint", "explorer", "provodnik", "steam", "youtube", "yutub", "google")
+
+
+def open_app(targets, name: str) -> str:
+    name = (name or "").strip().lower()
+    ids = club_server.send_command(targets, "open_app", {"name": name})
+    if not ids:
+        return _none(targets)
+    extra = "" if name in APP_NAMES else " (ro'yxatda yo'q: mijozda klient_apps.txt da yozilgan bo'lsa ochiladi)"
+    return f"{_fmt(ids) if len(ids) <= 5 else 'hammasiga'}: «{name}» ochish buyrug'i yuborildi{extra}."
+
+
+# ---------------------------------------------------------------- xavfsizlik hisoboti
+def _problems(rep: dict) -> list:
+    out = []
+    if rep.get("av") is False:
+        out.append("Defender o'chiq (yoki boshqa antivirus)")
+    elif rep.get("rt") is False:
+        out.append("real vaqt himoyasi o'chiq")
+    sd = rep.get("sig_days", -1)
+    if isinstance(sd, int) and sd >= 7:
+        out.append(f"antivirus bazasi {sd} kun eski")
+    sc = rep.get("scan_days", -1)
+    if isinstance(sc, int) and sc >= 14:
+        out.append(f"{sc} kundan beri skaner qilinmagan")
+    elif sc == -1 and rep.get("av"):
+        out.append("skaner hech qachon bo'lmagan")
+    if rep.get("fw_off"):
+        out.append("devor o'chiq: " + ", ".join(rep["fw_off"]))
+    free = rep.get("disk_free_gb")
+    if isinstance(free, (int, float)) and free < 10:
+        out.append(f"diskda {free} GB qolgan")
+    ram = rep.get("ram_used_pct")
+    if isinstance(ram, int) and ram >= 90:
+        out.append(f"xotira {ram}% band")
+    if rep.get("error"):
+        out.append("hisobot to'liq emas")
+    return out
+
+
+def security(targets) -> str:
+    ids = club_server.resolve_targets(targets)
+    ids = [i for i in ids if next((p for p in club_server.snapshot() if p["id"] == i and p["online"]), None)]
+    if not ids:
+        return _none(targets)
+    since = time.time()
+    club_server.send_command(ids, "report")
+    got = club_server.wait_for_reports(ids, since, 25)
+    if len(ids) == 1:
+        i = ids[0]
+        if i not in got:
+            return f"{i}-kompyuter hisobot yubormadi."
+        pr = _problems(got[i])
+        r = got[i]
+        info = f"disk {r.get('disk_free_gb')} GB bo'sh, xotira {r.get('ram_used_pct')}%, yoniq {r.get('uptime_h')} soat"
+        return f"{i}-kompyuter: " + ("muammo yo'q. " if not pr else "muammo: " + "; ".join(pr) + ". ") + info + "."
+    bad = {i: _problems(r) for i, r in got.items() if _problems(r)}
+    silent = [i for i in ids if i not in got]
+    parts = [f"Tekshirildi: {len(got)} ta"]
+    if bad:
+        parts.append("muammolilar: " + "; ".join(f"{i}: {', '.join(p[:2])}" for i, p in list(bad.items())[:6])
+                     + (f" (yana {len(bad) - 6} ta)" if len(bad) > 6 else ""))
+    else:
+        parts.append("hammasi joyida")
+    if silent:
+        parts.append(f"javob bermadi: {_fmt(silent)}")
+    return ". ".join(parts) + "."
+
+
+# ---------------------------------------------------------------- yangi kompyuterlarni ulash
+def pair_open(minutes: int = 30) -> str:
+    return club_server.pair_open(minutes) + " Mijoz dasturini (QoraKlient.exe) ishga tushirsangiz, o'zi ulanadi."
+
+
+def pair_close() -> str:
+    return club_server.pair_close()
+
+
+def forget(targets) -> str:
+    if targets == "all":
+        return "Hammasini chiqarib tashlash uchun har birini alohida ayting (masalan: 5 kompyuterni chiqarib tashla)."
+    return " ".join(club_server.forget(t) for t in targets)
+
+
+def set_start_locked(on: bool) -> str:
+    club_server.set_start_locked(on)
+    return ("Endi kompyuterlar yonganda qulflangan holda turadi." if on
+            else "Endi kompyuterlar yonganda qulflanmaydi.")

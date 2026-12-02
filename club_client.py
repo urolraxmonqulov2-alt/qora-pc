@@ -1,18 +1,16 @@
-"""Kompyuterxona MIJOZ dasturi: har bir mijoz kompyuterida fonda ishlaydi va admin serveriga ulanadi.
+"""Kompyuterxona MIJOZ dasturi: har bir mijoz kompyuterida fonda ishlaydi.
 
-Sozlama: shu dastur (yoki .exe) yonidagi  klient.txt  fayli:
-    SERVER=192.168.1.10:8765      <- admin kompyuterining IP manzili va porti
-    TOKEN=...                     <- data/club.json dagi token (admin kompyuterida)
-    ID=5                          <- shu kompyuterning raqami (har birida har xil)
+Sozlama: shu dastur (yoki .exe) yonidagi  klient.txt  fayli (hamma kompyuterda BIR XIL):
+    TOKEN=...                     <- admin kompyuteridagi data/club.json dagi token
     START_LOCKED=1                <- (ixtiyoriy) Windows yonganda qulflangan holda boshlash
+Admin kompyuterini (SERVER) va kompyuter raqamini (ID) mijoz o'zi aniqlaydi: admin raqamni o'zi beradi.
+Istasangiz qo'lda ham yozish mumkin:  SERVER=192.168.1.10:8765   ID=5
 
 Ishga tushirish:        python club_client.py
 Avto-yuklash:           python club_client.py --install-autostart      (o'chirish: --remove-autostart)
 
-Mijoz imkoniyatlari: qulflash/ochish, vaqtli seans (tugaganda o'zi qulflaydi), xabar chiqarish,
-ekran surati, oynani yopish (masalan YouTube), dasturni majburan yopish, o'chirish, qayta yoqish.
-Eslatma: bu to'liq "kiosk" emas: Ctrl+Alt+Del va Task Manager'ni cheklash uchun Windows'da mijoz uchun
-oddiy (admin bo'lmagan) hisob va kerak bo'lsa Task Manager'ni siyosat bilan o'chirish tavsiya etiladi."""
+Imkoniyatlari: qulflash/ochish, vaqtli seans, xabar, ekran surati, dastur/oynani yopish, o'chirish, qayta yoqish.
+Eslatma: bu to'liq "kiosk" emas: mijoz uchun oddiy (admin bo'lmagan) Windows hisobi tavsiya etiladi."""
 import io
 import json
 import os
@@ -38,6 +36,35 @@ def base_dir() -> str:
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def state_path(cfg=None) -> str:
+    """Juftlash kaliti va holat saqlanadigan fayl (klient.txt dan alohida; foydalanuvchi yozmaydi)."""
+    d = (cfg or {}).get("STATE_DIR") or os.environ.get("QORA_STATE_DIR")
+    if not d:
+        d = os.path.join(os.environ.get("ProgramData", base_dir()), "QoraKlient") if IS_WIN else base_dir()
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        d = base_dir()
+    return os.path.join(d, "holat.json")
+
+
+def load_state(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path: str, st: dict) -> None:
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(st, f)
+    except OSError:
+        pass
+
+
 def load_settings() -> dict:
     cfg = {}
     try:
@@ -53,6 +80,85 @@ def load_settings() -> dict:
         if os.environ.get("QORA_" + k):
             cfg[k] = os.environ["QORA_" + k]
     return cfg
+
+
+# ---------------------------------------------------------------- serverni avtomatik topish
+DISCOVERY_PORT = 8766
+SERVER_PORT = 8765
+
+
+def _local_ip() -> str:
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except OSError:
+        return ""
+    finally:
+        s.close()
+
+
+def _is_qora(ip: str, port: int, timeout: float = 0.8) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://{ip}:{port}/api/hello", timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8")).get("qora") == 1
+    except Exception:
+        return False
+
+
+def discover(port: int = SERVER_PORT) -> str:
+    """Adminni topadi: shu kompyuter, keng ko'lamli so'rov (UDP), oxirida /24 tarmoqni skanerlash. 'ip:port' yoki ''."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+    if _is_qora("127.0.0.1", port, 0.4):
+        return f"127.0.0.1:{port}"
+    try:  # 1) UDP broadcast: server o'zi javob beradi
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.settimeout(1.2)
+        targets = ["255.255.255.255"]
+        me = _local_ip()
+        if me.count(".") == 3:
+            targets.append(me.rsplit(".", 1)[0] + ".255")
+        for t in targets:
+            try:
+                sock.sendto(b"QORA?", (t, DISCOVERY_PORT))
+            except OSError:
+                pass
+        try:
+            data, addr = sock.recvfrom(256)
+            info = json.loads(data.decode("utf-8"))
+            if info.get("qora") == 1 and _is_qora(addr[0], int(info.get("port", port))):
+                return f"{addr[0]}:{int(info.get('port', port))}"
+        except (OSError, ValueError):
+            pass
+        finally:
+            sock.close()
+    except OSError:
+        pass
+    me = _local_ip()  # 2) zaxira: /24 tarmoqni skanerlash
+    if me.count(".") == 3:
+        base = me.rsplit(".", 1)[0]
+        ips = [f"{base}.{i}" for i in range(1, 255) if f"{base}.{i}" != me]
+
+        def probe(ip):
+            s = socket.socket()
+            s.settimeout(0.35)
+            try:
+                if s.connect_ex((ip, port)) == 0 and _is_qora(ip, port):
+                    return ip
+            except OSError:
+                pass
+            finally:
+                s.close()
+            return None
+
+        with ThreadPoolExecutor(64) as ex:
+            for ip in ex.map(probe, ips):
+                if ip:
+                    return f"{ip}:{port}"
+    return ""
 
 
 # ---------------------------------------------------------------- Windows yordamchilari
@@ -199,6 +305,113 @@ def kill_process(name: str) -> bool:
     return r.returncode == 0
 
 
+# ---------------------------------------------------------------- dastur ochish (faqat ro'yxatdan)
+APPS = {  # nom -> nima ochiladi (os.startfile)
+    "telegram": "tg://", "chrome": "chrome", "xrom": "chrome", "brauzer": "msedge", "edge": "msedge",
+    "firefox": "firefox", "opera": "opera", "notepad": "notepad", "bloknot": "notepad",
+    "kalkulyator": "calc", "calc": "calc", "paint": "mspaint", "explorer": "explorer", "provodnik": "explorer",
+    "steam": "steam://open/main", "youtube": "https://www.youtube.com", "yutub": "https://www.youtube.com",
+    "google": "https://www.google.com",
+}
+
+
+def _custom_apps() -> dict:
+    """klient_apps.txt:  nom=C:\\yo'l\\dastur.exe  (har bir mijozda egasi o'zi yozadi; admin yo'l yubora olmaydi)."""
+    out = {}
+    try:
+        with open(os.path.join(base_dir(), "klient_apps.txt"), encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    out[k.strip().lower()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return out
+
+
+def open_app(name: str) -> bool:
+    key = (name or "").strip().lower()[:40]
+    target = {**APPS, **_custom_apps()}.get(key)
+    if not target:
+        print(f"[Mijoz] '{key}' ro'yxatda yo'q")
+        return False
+    if not IS_WIN or DRY:
+        print(f"[DRY] open_app {key} -> {target}")
+        return True
+    try:
+        os.startfile(target)
+        return True
+    except OSError:
+        try:
+            subprocess.Popen(["cmd", "/c", "start", "", target], creationflags=0x08000000)
+            return True
+        except OSError:
+            return False
+
+
+# ---------------------------------------------------------------- xavfsizlik hisoboti va skaner
+_PS_REPORT = r"""
+$m = Get-MpComputerStatus -ErrorAction SilentlyContinue
+$f = Get-NetFirewallProfile -ErrorAction SilentlyContinue
+$o = [ordered]@{
+  av = [bool]($m -and $m.AntivirusEnabled)
+  rt = [bool]($m -and $m.RealTimeProtectionEnabled)
+  sig_days = $(if ($m -and $m.AntivirusSignatureLastUpdated) { [int]((Get-Date) - $m.AntivirusSignatureLastUpdated).TotalDays } else { -1 })
+  scan_days = $(if ($m -and $m.QuickScanEndTime) { [int]((Get-Date) - $m.QuickScanEndTime).TotalDays } else { -1 })
+  fw_off = @($f | Where-Object { $_.Enabled -eq $false } | ForEach-Object { [string]$_.Name })
+}
+$o | ConvertTo-Json -Compress
+"""
+
+
+def collect_report() -> dict:
+    rep = {"av": None, "rt": None, "sig_days": -1, "scan_days": -1, "fw_off": [],
+           "disk_free_gb": None, "disk_total_gb": None, "ram_used_pct": None, "uptime_h": None}
+    if DRY or not IS_WIN:
+        rep.update(av=True, rt=True, sig_days=1, scan_days=2, disk_free_gb=120.5, disk_total_gb=476.0,
+                   ram_used_pct=41, uptime_h=5.2)
+        return rep
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                            "-Command", _PS_REPORT], capture_output=True, text=True, timeout=40,
+                           creationflags=0x08000000)
+        rep.update(json.loads(r.stdout.strip().splitlines()[-1]))
+    except Exception as e:
+        rep["error"] = f"{type(e).__name__}"
+    try:
+        import shutil
+        du = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        rep["disk_free_gb"], rep["disk_total_gb"] = round(du.free / 1e9, 1), round(du.total / 1e9, 1)
+
+        class MS(ctypes.Structure):
+            _fields_ = [("l", wintypes.DWORD), ("load", wintypes.DWORD), ("a", ctypes.c_ulonglong),
+                        ("b", ctypes.c_ulonglong), ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong),
+                        ("e", ctypes.c_ulonglong), ("f", ctypes.c_ulonglong), ("g", ctypes.c_ulonglong)]
+        ms = MS()
+        ms.l = ctypes.sizeof(MS)
+        _k32.GlobalMemoryStatusEx(ctypes.byref(ms))
+        rep["ram_used_pct"] = int(ms.load)
+        _k32.GetTickCount64.restype = ctypes.c_ulonglong
+        rep["uptime_h"] = round(_k32.GetTickCount64() / 3.6e6, 1)
+    except Exception:
+        pass
+    return rep
+
+
+def start_scan() -> bool:
+    """Defender tezkor skanerini fonda boshlaydi (Windows'da administrator huquqi talab qilinadi)."""
+    if DRY or not IS_WIN:
+        print("[DRY] scan")
+        return True
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                          "Start-MpScan -ScanType QuickScan"], creationflags=0x08000000)
+        return True
+    except OSError:
+        return False
+
+
 def screenshot_jpeg():
     if DRY:
         return b"\xff\xd8dry\xff\xd9"
@@ -317,20 +530,60 @@ class UI(threading.Thread):
 # ---------------------------------------------------------------- mijoz mantiqi
 class Client:
     def __init__(self, cfg: dict, ui):
-        self.server = cfg.get("SERVER", "")
-        if self.server and not self.server.startswith("http"):
-            self.server = "http://" + self.server
-        self.token = cfg.get("TOKEN", "")
-        self.id = str(cfg.get("ID", "")).strip()
-        self.name = cfg.get("NAME", "")
+        import socket
+        self.fixed = bool(cfg.get("SERVER"))
+        self.server = ""
+        self.set_server(cfg.get("SERVER", ""))
+        self.state_file = state_path(cfg)
+        self.state = load_state(self.state_file)
+        self.manual_token = cfg.get("TOKEN", "")         # ixtiyoriy: klient.txt da qo'lda yozilgan bo'lsa
+        self.token = self.manual_token or self.state.get("secret", "")
+        self.id = str(cfg.get("ID", "")).strip()         # bo'sh bo'lsa, admin raqamni o'zi beradi
+        self.host = socket.gethostname()
+        self.name = cfg.get("NAME", "") or self.host
+        self.fails = 0
         self.ui = ui
         self.locked = False
         self.session_end = 0.0
         self._warned = set()
-        if str(cfg.get("START_LOCKED", "0")) == "1":
+        if str(cfg.get("START_LOCKED", "0")) == "1" or self.state.get("start_locked"):
             self.do_lock()
 
     # --- tarmoq
+    def set_server(self, addr: str) -> None:
+        self.server = ("http://" + addr) if addr and not addr.startswith("http") else addr
+
+    def find_server(self) -> bool:
+        addr = discover()
+        if addr:
+            self.set_server(addr)
+            self.fails = 0
+            print(f"[Mijoz] admin topildi: {addr}")
+            return True
+        return False
+
+    def pair(self) -> bool:
+        """Adminga "meni ulang" deydi. Faqat admin ulash oynasini ochgan bo'lsa kalit beriladi."""
+        req = urllib.request.Request(self.server + "/api/pair", data=json.dumps({"host": self.host}).encode(),
+                                     method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                secret = json.loads(resp.read().decode("utf-8")).get("secret")
+        except urllib.error.HTTPError:
+            return False                                  # 403: admin hali ruxsat bermagan
+        if not secret:
+            return False
+        self.token = secret
+        self.state["secret"] = secret
+        save_state(self.state_file, self.state)
+        print("[Mijoz] admin bilan ulandi")
+        self.ui.message("Kompyuter administrator bilan ulandi.", 5)
+        if not self.state.get("autostart") and getattr(sys, "frozen", False) and not DRY:
+            self.state["autostart"] = True
+            print(install_autostart())
+            save_state(self.state_file, self.state)
+        return True
+
     def _req(self, path: str, data=None, raw=False):
         body = data if raw else (json.dumps(data).encode("utf-8") if data is not None else None)
         req = urllib.request.Request(
@@ -342,7 +595,15 @@ class Client:
     def poll(self):
         status = {"locked": self.locked, "title": "" if self.locked else foreground_title(),
                   "idle": idle_seconds(), "session_end": self.session_end or 0}
-        return self._req("/api/poll", {"id": self.id, "name": self.name, "status": status}).get("cmds", [])
+        resp = self._req("/api/poll", {"id": self.id, "host": self.host, "name": self.name, "status": status})
+        if resp.get("id") and resp["id"] != self.id:
+            self.id = str(resp["id"])
+        sl = bool(resp.get("start_locked"))
+        if sl != bool(self.state.get("start_locked")):
+            self.state["start_locked"] = sl
+            save_state(self.state_file, self.state)
+        self.fails = 0
+        return resp.get("cmds", [])
 
     # --- harakatlar
     def do_lock(self):
@@ -363,7 +624,9 @@ class Client:
 
     def execute(self, c: dict) -> None:
         cmd, a = c.get("cmd"), c.get("args") or {}
-        if cmd == "lock":
+        if cmd == "set_id":
+            self.id = str(a.get("id", self.id))
+        elif cmd == "lock":
             self.do_lock()
         elif cmd == "unlock":
             self.session_end = 0.0
@@ -390,6 +653,13 @@ class Client:
         elif cmd == "close_all":
             if close_all():
                 self.ui.message("Administrator hamma oynalarni yopdi.", 5)
+        elif cmd == "open_app":
+            open_app(str(a.get("name", "")))
+        elif cmd == "report":
+            rep = collect_report()
+            self._req("/api/report_post", {"id": self.id, "report": rep})
+        elif cmd == "scan":
+            start_scan()
         elif cmd == "kill_process":
             kill_process(str(a.get("name", "")))
         elif cmd in ("shutdown", "restart"):
@@ -410,13 +680,29 @@ class Client:
                 self.ui.message(f"Vaqt tugayapti: {int(left // 60) or 1} daqiqa qoldi.", 10)
 
     def run(self):
-        print(f"[Mijoz] {self.id}-kompyuter, server: {self.server}")
+        print(f"[Mijoz] {self.host}, server: {self.server or 'qidirilmoqda...'}")
         last_log = 0.0
         while True:
             try:
+                if not self.server and not self.find_server():
+                    raise OSError("admin topilmadi (admin kompyuter yoniqmi, bitta tarmoqdami?)")
+                if not self.token:
+                    if not self.pair():
+                        raise OSError("admin hali ulashga ruxsat bermagan (admin: «ulashga ruxsat ber»)")
                 for c in self.poll():
                     self.execute(c)
             except (urllib.error.URLError, OSError, ValueError) as e:
+                self.fails += 1
+                if isinstance(e, urllib.error.HTTPError) and e.code == 401:
+                    if not self.manual_token and self.state.get("secret"):
+                        self.state.pop("secret", None)   # admin bu kompyuterni chiqarib tashlagan: qayta ulanish kerak
+                        save_state(self.state_file, self.state)
+                        self.token = ""
+                elif self.fails >= 5 and not self.fixed:
+                    self.server = ""                   # admin IP si o'zgargan bo'lishi mumkin: qaytadan qidiramiz
+                    self.fails = 0
+                if not self.token:
+                    time.sleep(3)                        # ruxsat kutilmoqda: tez-tez so'raymiz
                 if time.time() - last_log > 30:
                     print(f"[Mijoz] serverga ulanib bo'lmadi: {e}")
                     last_log = time.time()
@@ -440,22 +726,29 @@ def install_autostart() -> str:
     if not IS_WIN:
         return "Avto-yuklash faqat Windows'da."
     import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
-                        winreg.KEY_SET_VALUE) as k:
-        winreg.SetValueEx(k, "QoraKlient", 0, winreg.REG_SZ, _run_key_cmd())
-    return "Avto-yuklash yoqildi: kompyuter yonganda mijoz dasturi o'zi ishga tushadi."
+    path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    for hive, who in ((winreg.HKEY_LOCAL_MACHINE, "hamma foydalanuvchilar uchun"),
+                      (winreg.HKEY_CURRENT_USER, "shu foydalanuvchi uchun")):
+        try:  # administrator huquqi bo'lsa hamma hisoblar uchun, bo'lmasa shu hisob uchun
+            with winreg.OpenKey(hive, path, 0, winreg.KEY_SET_VALUE) as k:
+                winreg.SetValueEx(k, "QoraKlient", 0, winreg.REG_SZ, _run_key_cmd())
+            return f"Avto-yuklash yoqildi ({who}): kompyuter yonganda mijoz dasturi o'zi ishga tushadi."
+        except OSError:
+            continue
+    return "Avto-yuklashni yoqib bo'lmadi."
 
 
 def remove_autostart() -> str:
     if not IS_WIN:
         return "Avto-yuklash faqat Windows'da."
     import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
-                            winreg.KEY_SET_VALUE) as k:
-            winreg.DeleteValue(k, "QoraKlient")
-    except OSError:
-        pass
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
+                                winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k, "QoraKlient")
+        except OSError:
+            pass
     return "Avto-yuklash o'chirildi."
 
 
@@ -471,16 +764,6 @@ def main() -> None:
         print(remove_autostart())
         return
     cfg = load_settings()
-    missing = [k for k in ("SERVER", "TOKEN", "ID") if not cfg.get(k)]
-    if missing:
-        print("klient.txt da yetishmayapti:", ", ".join(missing))
-        print("Misol:\nSERVER=192.168.1.10:8765\nTOKEN=...\nID=5")
-        if IS_WIN and not DRY:
-            try:
-                ctypes.windll.user32.MessageBoxW(0, "klient.txt da SERVER, TOKEN va ID yozilmagan.", "Qora klient", 0x10)
-            except Exception:
-                pass
-        sys.exit(1)
     Client(cfg, UI()).run()
 
 

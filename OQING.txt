@@ -1,34 +1,43 @@
-KOMPYUTERXONA - QISQA QO'LLANMA
+KOMPYUTERXONA v6: HECH NARSA YOZMASDAN (faqat o'rnatish)
 
-A) ADMIN KOMPYUTERI (Qora Shahzoda ishlaydigan)
-1. Fayllarni JarvisAI papkasiga nusxalang (club.py, club_server.py, club_panel.html, router.py, brain.py, main.py).
-2. .env fayliga yangi qator qo'shing:  CLUB_MODE=1
-3. Qora Shahzodani ishga tushiring. U panel manzili va tokenni aytadi/yozadi:
-   http://192.168.x.x:8765/   -  tokenni data\club.json dan ham olasiz.
-4. Windows xavfsizlik devori so'rasa "Ruxsat berish" (Private tarmoq). Yoki PowerShell (Administrator):
-   New-NetFirewallRule -DisplayName QoraClub -Direction Inbound -Protocol TCP -LocalPort 8765 -Action Allow
-5. Admin kompyuteriga o'zgarmas IP bering (router sozlamasida), aks holda IP o'zgarsa mijozlar ulanmaydi.
+NIMA O'ZGARDI
+- Mijozda klient.txt, token, SERVER, ID yozish KERAK EMAS. QoraKlient.exe ni ishga tushirasiz - o'zi adminni topadi, ulanadi,
+  admin raqam beradi, avto-yuklashni o'zi yoqadi.
+- Adminda .env shart emas (kompyuterxona rejimi data\club.json bilan o'zi yoqiladi).
+- Xavfsizlik: yangi kompyuter faqat admin "ulashga ruxsat ber" degan vaqtda (30 daqiqa) qabul qilinadi. Har bir kompyuter o'z
+  yashirin kalitini oladi. Birovning kompyuteri tarmoqqa kirib qolsa ham, ruxsatsiz ulana olmaydi.
+- Admin qo'shimcha: "5 kompyuterni chiqarib tashla" (kaliti bekor bo'ladi), "kompyuterlar yonganda qulflansin".
 
-B) MIJOZ DASTURI (.exe)
-1. GitHub > Actions > "Build Qora Klient" > Run workflow. Tugagach QoraKlient.exe ni yuklab oling.
-   (Sinash uchun Pythonda: python club_client.py)
-2. Har bir kompyuterga: QoraKlient.exe + klient.txt (SERVER, TOKEN, ID - har birida ID har xil: 1, 2, 3 ...).
-3. Bir marta ishga tushiring, so'ng:  QoraKlient.exe --install-autostart   (Windows yonganda o'zi ochiladi)
-   START_LOCKED=1 bo'lsa kompyuter yonganda qulflangan holda turadi.
+O'RNATISH (1 marta)
+ADMIN KOMPYUTER
+1. Admin .exe ni (QoraShahzoda papkasi) qo'ying va ishga tushiring.
+   Birinchi marta ishga tushganda "yangi kompyuterlarni ulash 30 daqiqaga ochiq" deb aytadi/yozadi.
+2. Windows xavfsizlik oynasi chiqsa: "Allow access". (Chiqmasa, PowerShell Administrator'da:
+   New-NetFirewallRule -DisplayName QoraClubTCP -Direction Inbound -Protocol TCP -LocalPort 8765 -Action Allow
+   New-NetFirewallRule -DisplayName QoraClubUDP -Direction Inbound -Protocol UDP -LocalPort 8766 -Action Allow )
 
-C) BUYRUQLAR (ovoz yoki yozma)
-- 3 kompyuterni qulfla / hamma kompyuterlarni qulfla
-- 5 va 7 kompyuterni och
-- 2 kompyuterga 1 soat vaqt ber / 4 kompyuterga 30 daqiqa vaqt qo'sh
-- 7 kompyuterning ekranini ko'rsat
-- 3 kompyuterdan youtubeni yop / hamma kompyuterlardan youtubeni yop
-- youtubeda kim o'tiribdi
-- 3 kompyuterga xabar yoz: vaqtingiz tugayapti
-- kompyuterxona holati
-- 5 kompyuterni qayta yoq / hamma kompyuterlarni o'chir (tasdiq so'raydi)
-Panel: brauzerda http://ADMIN-IP:8765/ - tokenni kiriting, hamma tugmalar shu yerda ham bor (telefondan ham).
+HAR BIR MIJOZ KOMPYUTERDA
+1. QoraKlient.exe ni nusxalang (masalan C:\QoraKlient\) .
+2. Ustiga o'ng tugma -> "Run as administrator" (shunda avto-yuklash hamma hisoblar uchun yoqiladi).
+3. Tamom. 5-10 soniyadan keyin ekranda "Kompyuter administrator bilan ulandi" chiqadi.
 
-DIQQAT
-- Faqat o'zingizning ishonchli tarmoqda ishlating; tokenni hech kimga bermang.
-- Bu to'liq kiosk emas: mijoz oddiy (admin bo'lmagan) Windows hisobida ishlasin, Task Manager'ni cheklash tavsiya etiladi.
-- Mijoz dasturini mijozlar o'chira olmasligi uchun ularga admin huquqi bermang.
+ADMINDA
+- "kompyuterxona holati"                        -> nechta ulandi
+- "hamma kompyuterlarda raqamini ko'rsat"        -> har bir ekranda o'z raqami chiqadi
+- "7 kompyuterning raqamini 12 qil"             -> stol raqamiga moslash
+- "ulanishni yop"                                -> hamma ulangach ulash oynasini yoping (tavsiya)
+- "yangi kompyuterlarni ulashga ruxsat ber"      -> keyin yangi kompyuter qo'shmoqchi bo'lsangiz
+- "kompyuterlar yonganda qulflansin"             -> hammasini sozlab bo'lgach
+
+BUYRUQLAR (oldingi versiyalardagidek hammasi ishlaydi)
+qulfla/och, vaqt ber/qo'sh, ekranni ko'rsat, xabar yoz, youtubeni/istalgan dasturni yop, hammasini yop,
+telegramni/chrome ni och, xavfsizligini tekshir, antivirus skanerini boshla, qayta yoq/o'chir.
+
+YANGILASH (git push -> Actions -> ikkala .exe):
+Eski .exe lar yangisi bilan ishlamaydi (juftlash yo'q). Hamma .exe ni yangilang. Admin data\club.json qolsin.
+Admin .exe yangilangach, ulash oynasi yopiq bo'ladi: "yangi kompyuterlarni ulashga ruxsat ber" deng, mijozlarni qayta ishga tushiring.
+
+ESLATMALAR
+- Windows'dagi qismlar (qulf ekrani, avto-yuklash, dastur ochish) uyda sinalmagan: birinchi kun 2-3 kompyuterda boshlang.
+- Mijozda oddiy (admin bo'lmagan) hisob ishlating, aks holda o'yinchi dasturni o'chirib qulfdan chiqadi.
+- Bitta tarmoq (router) bo'lishi kerak; Wi-Fi'da "client isolation" yoqilgan bo'lsa avto-topish ishlamaydi.
