@@ -65,6 +65,24 @@ def _play_mp3(path: str) -> None:
         winmm.mciSendStringW(f"close {alias}", None, 0, 0)
 
 
+SPEECH_HOOK = None   # oyna (webui) shu funksiyani o'rnatadi: lab harakati ma'lumotini oladi
+
+
+def _lip(path: str) -> None:
+    hook = SPEECH_HOOK
+    if not hook:
+        return
+    try:
+        import lipsync
+        import tools_story
+        ff = tools_story.find_ffmpeg()
+        data = lipsync.analyze(ff, path) if ff else None
+        if data:
+            hook(data)
+    except Exception as e:
+        print(f"[Lab] {e}")
+
+
 def speak(text: str) -> bool:
     """Matnni ovoz bilan aytadi. Muvaffaqiyatli bo'lsa True qaytaradi."""
     text = (text or "").strip()
@@ -75,6 +93,7 @@ def speak(text: str) -> bool:
     os.close(fd)
     try:
         asyncio.run(_synthesize(text, path))
+        _lip(path)
         _speaking.set()
         try:
             _play_mp3(path)

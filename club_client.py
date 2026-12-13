@@ -21,7 +21,10 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+
+import club_web
 
 IS_WIN = sys.platform == "win32"
 DRY = os.environ.get("QORA_CLIENT_DRY") == "1"   # sinov rejimi: hech narsa bajarilmaydi, faqat yoziladi
@@ -412,16 +415,16 @@ def start_scan() -> bool:
         return False
 
 
-def screenshot_jpeg():
+def screenshot_jpeg(maxw: int = 960, quality: int = 55):
     if DRY:
         return b"\xff\xd8dry\xff\xd9"
     try:
         from PIL import ImageGrab
         img = ImageGrab.grab(all_screens=False).convert("RGB")
-        if img.width > 960:
-            img = img.resize((960, int(img.height * 960 / img.width)))
+        if img.width > maxw:
+            img = img.resize((maxw, int(img.height * maxw / img.width)))
         buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=55)
+        img.save(buf, "JPEG", quality=quality)
         return buf.getvalue()
     except Exception:
         return None
@@ -546,6 +549,8 @@ class Client:
         self.locked = False
         self.session_end = 0.0
         self._warned = set()
+        self.wall_s = 0
+        self.wall_w = 420
         if str(cfg.get("START_LOCKED", "0")) == "1" or self.state.get("start_locked"):
             self.do_lock()
 
@@ -602,6 +607,8 @@ class Client:
         if sl != bool(self.state.get("start_locked")):
             self.state["start_locked"] = sl
             save_state(self.state_file, self.state)
+        self.wall_s = float(resp.get("wall") or 0)
+        self.wall_w = int(resp.get("wall_w") or 420)
         self.fails = 0
         return resp.get("cmds", [])
 
@@ -679,8 +686,22 @@ class Client:
                 self._warned.add(w)
                 self.ui.message(f"Vaqt tugayapti: {int(left // 60) or 1} daqiqa qoldi.", 10)
 
+    def _wall_loop(self):
+        """Admin panelida 'Ekranlar devori' ochiq bo'lsa, kichik ekran suratini yuborib turadi."""
+        while True:
+            time.sleep(max(.5, self.wall_s) if self.wall_s else 1.0)
+            if not self.wall_s or not self.token or not self.server:
+                continue
+            try:
+                jpg = screenshot_jpeg(self.wall_w, 45 if self.wall_w <= 500 else 55)
+                if jpg:
+                    self._req(f"/api/thumb?id={self.id}", jpg, raw=True)
+            except Exception:
+                pass
+
     def run(self):
         print(f"[Mijoz] {self.host}, server: {self.server or 'qidirilmoqda...'}")
+        threading.Thread(target=self._wall_loop, daemon=True).start()
         last_log = 0.0
         while True:
             try:
@@ -713,7 +734,9 @@ class Client:
 
 
 # ---------------------------------------------------------------- avto-yuklash
-def _run_key_cmd() -> str:
+def _run_key_cmd(exe_path: str = "") -> str:
+    if exe_path:
+        return f'"{exe_path}"'
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}"'
     py = sys.executable
@@ -722,7 +745,7 @@ def _run_key_cmd() -> str:
     return f'"{py}" "{os.path.abspath(__file__)}"'
 
 
-def install_autostart() -> str:
+def install_autostart(exe_path: str = "") -> str:
     if not IS_WIN:
         return "Avto-yuklash faqat Windows'da."
     import winreg
@@ -731,7 +754,7 @@ def install_autostart() -> str:
                       (winreg.HKEY_CURRENT_USER, "shu foydalanuvchi uchun")):
         try:  # administrator huquqi bo'lsa hamma hisoblar uchun, bo'lmasa shu hisob uchun
             with winreg.OpenKey(hive, path, 0, winreg.KEY_SET_VALUE) as k:
-                winreg.SetValueEx(k, "QoraKlient", 0, winreg.REG_SZ, _run_key_cmd())
+                winreg.SetValueEx(k, "QoraKlient", 0, winreg.REG_SZ, _run_key_cmd(exe_path))
             return f"Avto-yuklash yoqildi ({who}): kompyuter yonganda mijoz dasturi o'zi ishga tushadi."
         except OSError:
             continue
@@ -752,11 +775,191 @@ def remove_autostart() -> str:
     return "Avto-yuklash o'chirildi."
 
 
+
+# ---------------------------------------------------------------- AGENT (administrator huquqi bilan: sayt cheklovi)
+class Agent:
+    """Windows ishga tushganda SYSTEM huquqi bilan fonda ishlaydi: adminning sayt siyosatini oladi va qo'llaydi.
+    Foydalanuvchi bu jarayonni to'xtata olmaydi (oddiy hisobda)."""
+
+    def __init__(self, cfg: dict):
+        import socket
+        self.cfg = cfg
+        self.fixed = bool(cfg.get("SERVER"))
+        self.server = ""
+        self.set_server(cfg.get("SERVER", ""))
+        self.state = load_state(state_path(cfg))
+        self.manual_token = cfg.get("TOKEN", "")
+        self.host = socket.gethostname()
+        self.policy = {"mode": "off"}
+        self.ver = None
+        self.last_apply = 0.0
+        self.fails = 0
+
+    def set_server(self, addr: str) -> None:
+        self.server = ("http://" + addr) if addr and not addr.startswith("http") else addr
+
+    def token(self) -> str:
+        if self.manual_token:
+            return self.manual_token
+        self.state = load_state(state_path(self.cfg))      # UI mijoz juftlashganda kalit shu faylga yoziladi
+        return self.state.get("secret", "")
+
+    def _call(self, path: str, data=None):
+        body = json.dumps(data).encode("utf-8") if data is not None else None
+        req = urllib.request.Request(self.server + path, data=body, method="POST" if body is not None else "GET",
+                                     headers={"X-Token": self.token(), "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return json.loads(resp.read().decode("utf-8") or "{}")
+
+    def apply(self, pol: dict) -> None:
+        err = ""
+        try:
+            msg = club_web.apply_all(pol)
+            print(f"[Agent] {pol.get('mode')} -> {msg}")
+        except Exception as e:
+            err = f"{type(e).__name__}: {e}"[:120]
+            print(f"[Agent] xato: {err}")
+        self.policy, self.ver, self.last_apply = pol, pol.get("ver"), time.time()
+        try:
+            self._call("/api/agent_post", {"host": self.host, "ver": self.ver or "", "admin": club_web.is_admin() or DRY,
+                                           "ok": not err, "err": err})
+        except Exception:
+            pass
+
+    def run(self):
+        print(f"[Agent] {self.host}, administrator: {club_web.is_admin()}")
+        last_fetch = 0.0
+        while True:
+            try:
+                if not self.server:
+                    addr = discover()
+                    if addr:
+                        self.set_server(addr)
+                    else:
+                        raise OSError("admin topilmadi")
+                if self.token() and time.time() - last_fetch >= 9:
+                    last_fetch = time.time()
+                    pol = self._call("/api/policy?host=" + urllib.parse.quote(self.host)).get("web") or {"mode": "off"}
+                    # siyosat o'zgargan yoki har 5 daqiqada qayta yoziladi (qo'lda buzilsa tiklash uchun)
+                    if pol.get("ver") != self.ver or time.time() - self.last_apply > 300:
+                        self.apply(pol)
+                    self.fails = 0
+            except (urllib.error.URLError, OSError, ValueError):
+                self.fails += 1
+                if self.fails >= 5 and not self.fixed:
+                    self.server, self.fails = "", 0
+            except Exception as e:
+                print(f"[Agent] xato: {type(e).__name__}: {e}")
+            try:
+                killed = club_web.kill_unwanted(self.policy)
+                if killed:
+                    print(f"[Agent] yopildi: {killed}")
+            except Exception:
+                pass
+            time.sleep(3)
+
+
+# ---------------------------------------------------------------- o'rnatish / o'chirish (bir marta, administrator)
+INSTALL_NAME = "QoraKlient"
+
+
+def install_dir() -> str:
+    return os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), INSTALL_NAME)
+
+
+def _box(text: str, title: str = "Qora Klient") -> None:
+    """Konsolsiz .exe da ham natija ko'rinishi uchun oynacha."""
+    print(text)
+    if IS_WIN and not DRY:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, text, title, 0x40)
+        except Exception:
+            pass
+
+
+def _relaunch_as_admin(arg: str) -> bool:
+    try:
+        import ctypes
+        exe = sys.executable
+        params = arg if getattr(sys, "frozen", False) else f'"{os.path.abspath(__file__)}" {arg}'
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1)
+        return rc > 32
+    except Exception:
+        return False
+
+
+def install() -> None:
+    if not IS_WIN:
+        print("O'rnatish faqat Windows'da.")
+        return
+    if not club_web.is_admin():
+        if not _relaunch_as_admin("--install"):
+            _box("Administrator ruxsati berilmadi. O'rnatish bekor qilindi.")
+        return
+    log = []
+    src_exe = sys.executable if getattr(sys, "frozen", False) else ""
+    if not src_exe:
+        _box("O'rnatish faqat tayyor QoraKlient.exe bilan ishlaydi.")
+        return
+    dst = install_dir()
+    os.makedirs(dst, exist_ok=True)
+    dst_exe = os.path.join(dst, "QoraKlient.exe")
+    # eski nusxani to'xtatamiz (o'zimizni emas)
+    subprocess.run(["taskkill", "/F", "/FI", f"PID ne {os.getpid()}", "/IM", "QoraKlient.exe"], capture_output=True,
+                   creationflags=0x08000000)
+    time.sleep(1.2)
+    import shutil
+    if os.path.abspath(src_exe).lower() != os.path.abspath(dst_exe).lower():
+        shutil.copy2(src_exe, dst_exe)
+    kt = os.path.join(base_dir(), "klient.txt")
+    if os.path.isfile(kt) and os.path.abspath(kt).lower() != os.path.abspath(os.path.join(dst, "klient.txt")).lower():
+        shutil.copy2(kt, os.path.join(dst, "klient.txt"))
+    log.append("Fayllar nusxalandi: " + dst)
+    # 1) agent: kompyuter yonganda SYSTEM huquqi bilan
+    r = subprocess.run(["schtasks", "/Create", "/F", "/TN", "QoraKlientAgent", "/TR", f'"{dst_exe}" --agent',
+                        "/SC", "ONSTART", "/RU", "SYSTEM", "/RL", "HIGHEST"], capture_output=True, text=True,
+                       creationflags=0x08000000)
+    log.append("Agent vazifasi: " + ("yaratildi" if r.returncode == 0 else "XATO " + (r.stderr or r.stdout)[:100]))
+    subprocess.run(["schtasks", "/Run", "/TN", "QoraKlientAgent"], capture_output=True, creationflags=0x08000000)
+    # 2) mijoz oynasi: har foydalanuvchi kirganda
+    log.append(install_autostart(dst_exe))
+    subprocess.Popen([dst_exe], cwd=dst, creationflags=0x08000000 | 0x00000008, close_fds=True)
+    log.append("Mijoz dasturi ishga tushirildi.")
+    _box("QoraKlient o'rnatildi.\n\n" + "\n".join(log) +
+         "\n\nEndi kompyuter qayta yonsa ham dastur o'zi ishlaydi. Admin kompyuteridan boshqarishingiz mumkin.")
+
+
+def uninstall() -> None:
+    if not IS_WIN:
+        return
+    if not club_web.is_admin():
+        if not _relaunch_as_admin("--uninstall"):
+            _box("Administrator ruxsati berilmadi.")
+        return
+    subprocess.run(["schtasks", "/Delete", "/F", "/TN", "QoraKlientAgent"], capture_output=True, creationflags=0x08000000)
+    subprocess.run(["taskkill", "/F", "/FI", f"PID ne {os.getpid()}", "/IM", "QoraKlient.exe"], capture_output=True,
+                   creationflags=0x08000000)
+    club_web.clear_all()
+    remove_autostart()
+    _box("QoraKlient o'chirildi: vazifalar, avto-yuklash va sayt cheklovlari olib tashlandi.\n"
+         "(Fayllar C:\\Program Files\\QoraKlient papkasida qoldi, xohlasangiz o'chirib tashlang.)")
+
+
 def main() -> None:
     if sys.stdout is None:
         sys.stdout = open(os.devnull, "w")
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w")
+    if "--install" in sys.argv:
+        install()
+        return
+    if "--uninstall" in sys.argv:
+        uninstall()
+        return
+    if "--agent" in sys.argv:
+        Agent(load_settings()).run()
+        return
     if "--install-autostart" in sys.argv:
         print(install_autostart())
         return

@@ -1,0 +1,11 @@
+QORA SHAHZODA - VIDEO MONTAJ (qora-montaj1)
+1) Zipdagi fayllarni JarvisAI papkasiga nusxalang (almashtiring): tools_montaj.py, router.py, brain.py, main.py
+   (build-exe.yml faqat exe yig'ish uchun - hozir kerak emas)
+2) Qora Shahzodani qayta ishga tushiring.
+3) Video va rasmlaringizni JarvisAI\data\montaj_in papkasiga tashlang (nomi bo'yicha tartiblanadi: 1_..., 2_..., 3_...).
+4) Ayting yoki yozing:
+   videolarimni birlashtir
+   montaj qil: Salom do'stlar. Bugun yangi video. Oxirgi gap shu.   (matn ovozga aylanadi + subtitr)
+   reels yasa: ...          (vertikal 9:16, Instagram/TikTok/YouTube Shorts)
+5) Tayyor video: JarvisAI\videolar papkasida.
+Ovoz: tools_montaj.py ichida VOICE (Madina/Sardor). Ingliz: en-US-AriaNeural.

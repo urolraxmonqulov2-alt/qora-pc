@@ -8,6 +8,8 @@ Faqat standart kutubxona ishlatiladi (qo'shimcha o'rnatish yo'q).
 
 Xavfsizlik: hamma so'rov X-Token sarlavhasi bilan tekshiriladi. Token data/club.json da saqlanadi.
 Tarmoq: faqat ishonchli (o'zingizning) mahalliy tarmoqda ishlating."""
+import base64
+import hashlib
 import hmac
 import json
 import os
@@ -17,19 +19,27 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import club_web
 import paths
 
 PORT = 8765
 DISCOVERY_PORT = 8766       # mijozlar adminni topishi uchun (UDP)
 ONLINE_SECONDS = 12         # shuncha vaqt xabar bermasa, "o'chiq" deb hisoblanadi
 CONFIG_FILE = os.path.join(paths.app_dir(), "data", "club.json")
-MAX_BODY = 2_500_000        # ekran surati uchun (taxminan 2,5 MB)
+MAX_BODY = 4_000_000        # ekran surati uchun (taxminan 2,5 MB)
 ALLOWED_CMDS = {"open_app", "report", "scan", "set_id", "lock", "unlock", "shutdown", "restart", "message", "session", "add_time",
                 "screenshot", "close_window", "kill_process", "clear_session", "close_all"}
 
 PAIR_MINUTES = 30            # yangi kompyuterlarni ulash oynasi (admin ruxsat bergandan keyin)
 _pair_until = 0.0
 _secrets = set()             # ulangan mijozlarning shaxsiy kalitlari (xotirada)
+
+WALL_SECONDS = 3.0          # devor ochiq bo'lsa, mijozlar shuncha soniyada bir kichik surat yuboradi
+WALL_THUMB_W = 420          # devor uchun surat kengligi
+WALL_FOCUS_W = 960          # tanlangan kompyuter uchun kattaroq
+WALL_ACTIVE = 15            # panel shuncha soniya so'rov yubormasa, devor "o'chiq" hisoblanadi
+_wall_until = 0.0
+_focus = {"id": "", "until": 0.0}
 
 _lock = threading.Lock()
 pcs = {}                    # id -> {"name","ip","last","status","queue","shot","shot_time"}
@@ -176,11 +186,144 @@ def local_ip() -> str:
         s.close()
 
 
+# ---------------------------------------------------------------- saytlarni cheklash (siyosat)
+DEFAULT_POLICY = {"mode": "off", "block": [], "allow": [], "kill_browsers": True, "kill_vpn": True, "no_extensions": True}
+
+
+def _web_cfg(cfg=None) -> dict:
+    cfg = cfg if cfg is not None else load_config()
+    w = cfg.setdefault("web", {})
+    if "global" not in w:
+        w["global"] = dict(DEFAULT_POLICY)
+    w.setdefault("pcs", {})
+    return w
+
+
+def effective_policy(pc_id=None) -> dict:
+    """Kompyuter uchun amaldagi siyosat (domenlar ochilgan holda) + versiya belgisi."""
+    w = _web_cfg()
+    base = w["pcs"].get(str(pc_id)) if pc_id is not None else None
+    pol = dict(DEFAULT_POLICY)
+    pol.update(base or w["global"])
+    out = {"mode": pol["mode"] if pol["mode"] in ("off", "block", "allow") else "off",
+           "block": club_web.expand(pol.get("block")), "allow": club_web.expand(pol.get("allow")),
+           "kill_browsers": bool(pol.get("kill_browsers", True)), "kill_vpn": bool(pol.get("kill_vpn", True)),
+           "no_extensions": bool(pol.get("no_extensions", True))}
+    out["ver"] = hashlib.md5(json.dumps(out, sort_keys=True).encode()).hexdigest()[:12]
+    return out
+
+
+def _blocked_hit(pc_id, title: str) -> bool:
+    if not title:
+        return False
+    pol = effective_policy(pc_id)
+    if pol["mode"] != "block":
+        return False
+    low = title.lower()
+    for d in pol["block"]:
+        label = d.split(".")[0]
+        if len(label) >= 4 and label in low:
+            return True
+    return False
+
+
+def web_update(targets, action: str, names=None, mode=None) -> str:
+    """action: mode | add_block | remove_block | add_allow | remove_allow | clear | reset_pc.
+    targets: 'all' yoki kompyuter raqamlari. names: brend, domen yoki to'plam nomlari (ijtimoiy, video, vpn)."""
+    names = [str(n) for n in (names or [])]
+    doms = club_web.expand(names)
+    with _lock:
+        cfg = load_config()
+        w = _web_cfg(cfg)
+        if targets in ("all", ["all"]):
+            holders = [w["global"]]
+            if action in ("mode", "clear"):
+                w["pcs"] = {}                     # umumiy qoida individuallarni bekor qiladi
+        else:
+            holders = []
+            for t in [str(x) for x in targets]:
+                if action == "reset_pc":
+                    w["pcs"].pop(t, None)
+                    continue
+                holders.append(w["pcs"].setdefault(t, dict(w["global"])))
+        for h in holders:
+            h.setdefault("block", []); h.setdefault("allow", [])
+            if action == "mode" and mode in ("off", "block", "allow"):
+                h["mode"] = mode
+            elif action == "add_block":
+                h["block"] = list(dict.fromkeys(list(h["block"]) + (doms or names)))
+                if h.get("mode", "off") == "off":
+                    h["mode"] = "block"
+            elif action == "remove_block":
+                gone = set(doms) | set(names)
+                h["block"] = [d for d in club_web.expand(h["block"]) if d not in gone]
+            elif action == "add_allow":
+                h["allow"] = list(dict.fromkeys(list(h["allow"]) + (doms or names)))
+                h["mode"] = "allow"
+            elif action == "remove_allow":
+                gone = set(doms) | set(names)
+                h["allow"] = [d for d in club_web.expand(h["allow"]) if d not in gone]
+            elif action == "clear":
+                h["block"] = []; h["allow"] = []; h["mode"] = "off"
+        _save_config(cfg)
+    return "ok"
+
+
+def web_summary(pc_id=None) -> str:
+    pol = effective_policy(pc_id)
+    if pol["mode"] == "off":
+        return "Sayt cheklovi o'chiq."
+    if pol["mode"] == "allow":
+        return f"Faqat {len(pol['allow'])} ta saytga ruxsat: " + ", ".join(pol["allow"][:10])
+    return f"{len(pol['block'])} ta sayt taqiqlangan: " + ", ".join(pol["block"][:12]) + (" ..." if len(pol["block"]) > 12 else "")
+
+
+def _host_to_id(host: str):
+    return load_config().get("hosts", {}).get(host)
+
+
+# ---------------------------------------------------------------- ekranlar devori
+def wall_touch(focus: str = "") -> None:
+    global _wall_until
+    now = time.time()
+    _wall_until = now + WALL_ACTIVE
+    if focus:
+        _focus["id"], _focus["until"] = str(focus), now + WALL_ACTIVE
+
+
+def wall_params(pc_id: str):
+    """Mijozga qaytariladigan (soniya, kenglik): 0 bo'lsa surat yubormaydi."""
+    now = time.time()
+    if now >= _wall_until:
+        return 0, 0
+    if _focus["id"] == str(pc_id) and now < _focus["until"]:
+        return 1, WALL_FOCUS_W
+    return WALL_SECONDS, WALL_THUMB_W
+
+
+def wall_data() -> list:
+    now = time.time()
+    snap = {p["id"]: p for p in snapshot()}
+    out = []
+    with _lock:
+        for pc_id, p in pcs.items():
+            info = snap.get(pc_id, {})
+            fresh = p.get("thumb") and now - p["thumb_time"] < 30 and info.get("online")
+            out.append({"id": pc_id, "name": p["name"], "online": bool(info.get("online")),
+                        "locked": bool(info.get("locked")), "title": info.get("title", ""),
+                        "left": info.get("left"), "blocked": bool(info.get("blocked")),
+                        "agent": info.get("agent") or {}, "t": p["thumb_time"],
+                        "img": base64.b64encode(p["thumb"]).decode() if fresh else None})
+    out.sort(key=lambda x: (0, int(x["id"])) if x["id"].isdigit() else (1, x["id"]))
+    return out
+
+
 # ---------------------------------------------------------------- holat bilan ishlash (admin tomoni)
 def _pc(pc_id: str) -> dict:
     return pcs.setdefault(pc_id, {"name": f"PK-{pc_id}", "ip": "", "last": 0.0, "status": {},
                                   "queue": [], "shot": None, "shot_time": 0.0,
-                                  "report": None, "report_time": 0.0})
+                                  "report": None, "report_time": 0.0,
+                                  "thumb": None, "thumb_time": 0.0, "agent": {}})
 
 
 def snapshot() -> list:
@@ -197,7 +340,9 @@ def snapshot() -> list:
                 "locked": bool(st.get("locked")), "title": st.get("title", ""),
                 "idle": st.get("idle", 0),
                 "left": max(0, int(end - now)) if end else None,
-                "shot_time": p["shot_time"],
+                "shot_time": p["shot_time"], "thumb_time": p["thumb_time"],
+                "agent": dict(p.get("agent") or {}),
+                "blocked": _blocked_hit(pc_id, st.get("title", "")) if online else False,
             })
     out.sort(key=lambda x: (0, int(x["id"])) if x["id"].isdigit() else (1, x["id"]))
     return out
@@ -318,9 +463,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PANEL_HTML.encode("utf-8"), "text/html; charset=utf-8")
         if url.path == "/api/hello":                          # mijoz adminni shu yo'l bilan tanib oladi (token kerak emas)
             return self._json(200, {"qora": 1, "port": self.server.server_address[1]})
+        if url.path == "/api/policy":                         # mijoz agenti: sayt siyosatini oladi
+            if not self._auth(admin=False):
+                return self._json(401, {"error": "token"})
+            host = (parse_qs(url.query).get("host") or [""])[0][:40]
+            return self._json(200, {"web": effective_policy(_host_to_id(host))})
         if not self._auth():
             return self._json(401, {"error": "token"})
         q = parse_qs(url.query)
+        if url.path == "/api/wall":                           # panel: hamma kompyuterlarning kichik suratlari
+            wall_touch((q.get("focus") or [""])[0])
+            return self._json(200, {"pcs": wall_data(), "time": time.time()})
+        if url.path == "/api/web":
+            w = _web_cfg()
+            return self._json(200, {"global": effective_policy(None), "pcs": {k: effective_policy(k) for k in w["pcs"]},
+                                    "summary": web_summary()})
         if url.path == "/api/pcs":
             return self._json(200, {"pcs": snapshot(), "time": time.time()})
         if url.path == "/api/report":
@@ -345,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
             if not secret:
                 return self._json(403, {"error": "pairing_closed"})
             return self._json(200, {"secret": secret})
-        client_path = url.path in ("/api/poll", "/api/shot", "/api/report_post")
+        client_path = url.path in ("/api/poll", "/api/shot", "/api/report_post", "/api/thumb", "/api/agent_post")
         if not self._auth(admin=not client_path):
             return self._json(401, {"error": "token"})
         try:
@@ -356,9 +513,32 @@ class Handler(BaseHTTPRequestHandler):
                     p = _pc(pc_id)
                     p["shot"], p["shot_time"] = raw, time.time()
                 return self._json(200, {"ok": True})
+            if url.path == "/api/thumb":                      # mijoz: devor uchun kichik surat
+                pc_id = (parse_qs(url.query).get("id") or [""])[0]
+                with _lock:
+                    p = _pc(pc_id)
+                    p["thumb"], p["thumb_time"] = raw, time.time()
+                return self._json(200, {"ok": True})
             data = json.loads(raw.decode("utf-8") or "{}")
         except (ValueError, UnicodeDecodeError):
             return self._json(400, {"error": "noto'g'ri so'rov"})
+
+        if url.path == "/api/agent_post":                     # mijoz agenti: siyosat qo'llandimi, administrator huquqi bormi
+            host = str(data.get("host", ""))[:40]
+            pid = _host_to_id(host)
+            if pid:
+                with _lock:
+                    _pc(str(pid))["agent"] = {"ver": str(data.get("ver", ""))[:16], "admin": bool(data.get("admin")),
+                                              "ok": bool(data.get("ok")), "err": str(data.get("err", ""))[:120],
+                                              "t": time.time()}
+            return self._json(200, {"ok": True})
+
+        if url.path == "/api/web":                            # panel: sayt cheklovini o'zgartirish
+            act = str(data.get("action", ""))
+            if act not in ("mode", "add_block", "remove_block", "add_allow", "remove_allow", "clear", "reset_pc"):
+                return self._json(400, {"error": "noma'lum amal"})
+            web_update(data.get("targets", "all"), act, data.get("names"), data.get("mode"))
+            return self._json(200, {"summary": web_summary()})
 
         if url.path == "/api/report_post":                    # mijoz: xavfsizlik hisoboti
             pc_id = str(data.get("id", "")).strip()[:20]
@@ -390,7 +570,8 @@ class Handler(BaseHTTPRequestHandler):
                 cmds, p["queue"] = p["queue"], []
                 if p.get("moved_to"):
                     pcs.pop(pc_id, None)
-            return self._json(200, {"cmds": cmds, "id": pc_id,
+            ws, ww = wall_params(pc_id)
+            return self._json(200, {"cmds": cmds, "id": pc_id, "wall": ws, "wall_w": ww,
                                     "start_locked": bool(load_config().get("start_locked"))})
 
         if url.path == "/api/admin":                          # admin paneli: ulash oynasi, chiqarish

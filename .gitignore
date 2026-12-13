@@ -13,3 +13,7 @@ data/
 *.session-journal
 data/club.json
 data/club_panel.txt
+klient.txt
+holat.json
+ffmpeg.exe
+ffprobe.exe

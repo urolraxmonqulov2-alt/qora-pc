@@ -44,7 +44,11 @@ def _walk_files(names):
 
 
 def _find_ui():
-    """Eng yangi index.html ni topadi (papka nomi adashgan yoki eski nusxa bo'lsa ham)."""
+    """Avval aynan assets/ui/index.html, bo'lmasa eng yangisini topadi."""
+    for base in (BASE_DIR, RES_DIR):
+        fp = os.path.join(base, "assets", "ui", "index.html")
+        if os.path.isfile(fp):
+            return os.path.dirname(fp), "index.html"
     for _, root, n in _walk_files(("index.html", "index.html.html", "index.html.txt")):
         try:
             with open(os.path.join(root, n), "rb") as f:
@@ -62,6 +66,7 @@ def _find_asset(name):
 
 
 UI_DIR, UI_FILE = _find_ui()
+print("[Oyna] interfeys fayli:", os.path.join(UI_DIR, UI_FILE) if UI_FILE else None)
 TOKEN = secrets.token_urlsafe(16)
 
 _clients = []  # har bir SSE ulanish uchun navbat
@@ -80,6 +85,17 @@ def broadcast(msg: dict) -> None:
     with _clients_lock:
         for q in _clients:
             q.put(msg)
+
+
+# ---------- lab harakati: ovoz ma'lumoti oynaga yuboriladi ----------
+def _lip_hook(data):
+    broadcast({"t": "lip", **data})
+
+
+try:
+    voice.SPEECH_HOOK = _lip_hook
+except Exception:
+    pass
 
 
 # ---------- tasdiq oynasi ----------
@@ -215,17 +231,96 @@ class Handler(BaseHTTPRequestHandler):
                 if q in _clients:
                     _clients.remove(q)
 
+    def _upload(self):
+        """Oynaga tashlangan fayl: video -> data/montaj_in; rasm -> Photoshop (yoki to=montaj bo'lsa montaj_in)."""
+        import re as _re
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        name = (q.get("name", ["fayl"])[0] or "fayl")[:80]
+        to_montaj = q.get("to", [""])[0] == "montaj"
+        n = int(self.headers.get("Content-Length") or 0)
+        ext = os.path.splitext(name)[1].lower()
+        VEXT = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv")
+        IEXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
+        is_video = ext in VEXT
+        if ext in (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"):
+            return self._upload_music(name, ext)
+        limit = 2 * 1024 ** 3 if (is_video or to_montaj) else 25 * 1024 * 1024
+        if n <= 0 or n > limit:
+            return self._send(413, "fayl hajmi juda katta".encode())
+        base = _re.sub(r"[^\w.-]+", "_", os.path.splitext(name)[0]) or "fayl"
+        if is_video or to_montaj:
+            import tools_montaj
+            if not is_video and ext not in IEXT:
+                ext = ".jpg"
+            files = tools_montaj.media()
+            nn = len(files) + 1
+            path = os.path.join(tools_montaj.in_dir(), f"{nn:02d}_{base}{ext}")
+        else:
+            import tools_photo
+            if ext not in IEXT:
+                ext = ".jpg"
+            path = os.path.join(tools_photo.inbox(), f"{base}_{int(time.time())}{ext}")
+        left = n
+        with open(path, "wb") as f:
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                f.write(chunk)
+                left -= len(chunk)
+        if is_video or to_montaj:
+            import tools_montaj
+            cnt = len(tools_montaj.media())
+            broadcast({"t": "msg", "role": "user", "text": f"[montaj] {os.path.basename(path)}"})
+            broadcast({"t": "msg", "role": "bot", "text": f"Montaj ro'yxatida {cnt} ta fayl. Yana tashlang yoki ayting: "
+                       "videolarimni birlashtir / reels yasa / montaj qil: matn... (ro'yxatni tozalash: montajni tozala)."})
+        else:
+            import tools_photo
+            tools_photo.set_last(path)
+            broadcast({"t": "msg", "role": "user", "text": f"[rasm] {os.path.basename(path)}"})
+            broadcast({"t": "msg", "role": "bot", "text": "Rasmni qabul qildim. Endi ayting yoki yozing: rasmni yaxshila, "
+                       "fonni olib tashla, fonni oq qil, ramka qo'y, rasmga yozuv qo'y: ... "
+                       "(bir nechta rasm tashlasangiz: kollaj qil)."})
+        self._send(200, b"{}", "application/json")
+
+    def _upload_music(self, name, ext):
+        import re as _re, tools_montaj
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > 200 * 1024 * 1024:
+            return self._send(413, "musiqa hajmi juda katta".encode())
+        d = os.path.join(paths.app_dir(), "data", "musiqa")
+        os.makedirs(d, exist_ok=True)
+        base = _re.sub(r"[^\w.-]+", "_", os.path.splitext(name)[0]) or "musiqa"
+        path = os.path.join(d, base + ext)
+        left = n
+        with open(path, "wb") as f:
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                f.write(chunk); left -= len(chunk)
+        broadcast({"t": "msg", "role": "user", "text": f"[musiqa] {os.path.basename(path)}"})
+        broadcast({"t": "msg", "role": "bot", "text": "Musiqani qabul qildim. Montajda shu musiqaning ritmiga moslab effekt qo'yaman. "
+                   "(Qaytarish: musiqani olib tashla.)"})
+        self._send(200, b"{}", "application/json")
+
     def do_POST(self):
         if not self._authorized():
             return self._send(403, b"kalit kerak")
+        if self.path.startswith("/api/upload"):
+            try:
+                return self._upload()
+            except Exception as e:
+                return self._send(500, str(e)[:200].encode("utf-8", "replace"))
         try:
-            n = min(int(self.headers.get("Content-Length") or 0), 10000)
+            n = min(int(self.headers.get("Content-Length") or 0), 100000)
             data = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return self._send(400, b"xato")
         b = self.bridge
         if self.path == "/api/send":
-            b.send_text(str(data.get("text", ""))[:500])
+            b.send_text(str(data.get("text", ""))[:20000])
         elif self.path == "/api/toggle":
             if data.get("what") == "mic":
                 b.set_listening(bool(data.get("value")))

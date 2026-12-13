@@ -1,0 +1,4 @@
+QORA SHAHZODA - LAB VA TISHLAR (qora-yuz3)
+assets\ui\index.html ni JarvisAI\assets\ui\ ga nusxalang (almashtiring), Qora Shahzodani qayta oching (burchakda "v11 jonli").
+Gapirganda og'iz haqiqatan ochiladi: ichi qorong'i, yuqori va pastki tishlar, til, yorqin lab chizig'i.
+Og'iz joyi noto'g'ri bo'lsa: "👁 Yuzni sozla" tugmasi bilan og'iz va ko'zlarni qayta belgilang.

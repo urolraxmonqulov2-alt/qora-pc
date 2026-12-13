@@ -1,0 +1,9 @@
+QORA SHAHZODA - HIS-TUYG'ULI MIMIKA (qora-mimika1)
+assets\ui\index.html ni JarvisAI\assets\ui\ ga nusxalang (almashtiring), Qora Shahzodani qayta oching (burchakda "v14 jonli").
+(Ovozga mos lab uchun qora-yuz4.zip dagi lipsync.py, voice.py, webui.py ham o'rnatilgan bo'lsin.)
+
+Xarakter: sokin va hukmron. His-tuyg'ular: sokin, qattiq (qosh chimirish, ko'z qisish, ko'z nuri kuchayadi), mamnun,
+bir tomonlama sovuq tabassum, qiziqish (bir qosh ko'tariladi, bosh egiladi), o'ylash (ko'z qisiladi, bosh bir yonga), kulgi.
+Javob matniga qarab o'zi tanlaydi: xato/rad -> qattiq; "tayyor/zo'r" -> mamnun; savol -> qiziqish; "tekshir/qidir" -> o'ylash.
+Jim turganda ham har 7-16 soniyada kichik mimika lahzasi bo'ladi, ko'z nuri nafas kabi pulslanadi, bosh sekin tebranadi.
+Yorug'roq yuzli rasm: "Mening gologrammam" tugmasi bilan yuklang, so'ng "👁 Yuzni sozla" bilan og'iz va ikki ko'zni belgilang.

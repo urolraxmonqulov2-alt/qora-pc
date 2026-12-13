@@ -1,0 +1,15 @@
+QORA SHAHZODA - JONLI AVATAR + XOTIRA DAFTARI (qora-jonli1)
+JarvisAI ichiga nusxalang (almashtiring):
+  tools_memo.py (YANGI), router.py, brain.py, tg_remote.py   -> JarvisAI\
+  assets\ui\index.html                                       -> JarvisAI\assets\ui\
+Qayta ishga tushiring (burchakda "v8 jonli").
+
+1) JONLI AVATAR: gologramma gapirganda bosh tebranadi, ovoz to'lqinlari tarqaladi.
+   Jag' harakatlanishi uchun BIR MARTA: markaziy oynadagi "👄 Og'iz" tugmasini bosing, so'ng gologrammaning og'zi turgan joyga bosing.
+   (Joy eslab qolinadi. Har bir rasm - standart yoki o'zingizniki - uchun alohida.)
+2) XOTIRA DAFTARI:
+   yodlab qol: ehtiyot kalitlar ikkinchi tortmada
+   kalitlar qayerda edi          | xotiradan qidir Aziz
+   daftarni ko'rsat
+   xotiradan 2 ni unut           | xotiradan hammasini unut
+   Telefondan ham ishlaydi (Saqlangan xabarlar orqali). Parollarni yozmang - daftar oddiy fayl.

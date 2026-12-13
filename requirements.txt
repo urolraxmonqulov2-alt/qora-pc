@@ -11,3 +11,5 @@ Pillow
 customtkinter
 telethon
 python-docx
+imageio-ffmpeg
+pywin32

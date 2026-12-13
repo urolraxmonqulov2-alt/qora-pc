@@ -49,6 +49,7 @@ def _save_seen() -> None:
 
 _last_reply = _load_seen()   # chat_id -> vaqt (diskda saqlanadi)
 _hour = []         # javob vaqtlari
+_last = {}         # oxirgi yozgan odam: chat_id, name, text, ts
 _ours = {}         # chat_id -> o'zimiz yuborgan matnlar
 _lock = threading.Lock()
 
@@ -119,6 +120,7 @@ def _user_is_active(history, chat_id) -> bool:
 
 def _handle(announce):
     def handler(chat_id, name, text, has_text):
+        _last.update(chat_id=chat_id, name=name, text=text, ts=time.time())
         cfg = _load()
         short = text if len(text) <= 150 else text[:150] + "..."
         if cfg["announce"]:
@@ -164,3 +166,8 @@ def start(announce) -> None:
             print(f"[Telegram] kuzatuv yoqilmadi: {e}")
 
     threading.Thread(target=go, daemon=True).start()
+
+
+def last() -> dict:
+    """Sizga oxirgi yozgan odam (dastur ishga tushgandan beri)."""
+    return dict(_last)

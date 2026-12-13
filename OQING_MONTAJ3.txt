@@ -1,0 +1,12 @@
+QORA SHAHZODA - VIDEONI OYNAGA TASHLASH (qora-montaj3)
+Fayllarni almashtiring (JarvisAI ichida):
+  webui.py, tools_montaj.py, router.py, brain.py      -> JarvisAI\
+  assets\ui\index.html                                 -> JarvisAI\assets\ui\
+Qora Shahzodani qayta ishga tushiring (burchakda "v7 gologramma").
+
+Ishlatish:
+- Video(lar)ni oynaga sudrab tashlang -> o'zi montaj ro'yxatiga tushadi (papkaga nusxalash shart emas).
+- Rasmlar odatda Photoshop tahririga ketadi. Montajga rasm qo'shish uchun pastdagi 🎬 tugmasini bosing (sariq = yoqiq), keyin rasmlarni tashlang.
+- Buyruq: videolarimni birlashtir / reels yasa / montaj qil: matn...
+- montaj ro'yxati  |  montajni tozala
+- Tashlashdan oldin buyruq yozib qo'ysangiz (masalan "reels yasa"), tashlagach o'zi bajaradi.

@@ -301,8 +301,20 @@ def main() -> None:
 
     tools_docs.start_reminders(_announce)
     try:
+        import tools_story
+        tools_story.set_announce(_announce)
+    except Exception:
+        pass
+    try:
+        import tools_montaj
+        tools_montaj.set_announce(_announce)
+    except Exception as _e:
+        print('[montaj]', _e)
+    try:
         import tg_auto
         tg_auto.start(_announce)  # Telegram'ga kelgan xabarlarni kuzatish
+        import tg_remote
+        tg_remote.start(_announce)  # telefondan boshqarish (sukut bo'yicha o'chiq)
     except Exception as e:
         print(f"[Telegram] kuzatuv ishlamadi: {e}")
     try:

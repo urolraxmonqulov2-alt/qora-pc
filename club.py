@@ -5,6 +5,7 @@ import re
 import time
 
 import club_server
+import club_web
 
 _started = False
 
@@ -44,6 +45,7 @@ def start() -> str:
         return ""
     token, port = club_server.start()
     _started = True
+    _open_firewall(int(port))
     ip = club_server.local_ip()
     ctoken = club_server.load_config()["client_token"]
     print(f"[Kompyuterxona] panel: http://{ip}:{port}/   admin token: {token}")
@@ -270,3 +272,74 @@ def set_start_locked(on: bool) -> str:
     club_server.set_start_locked(on)
     return ("Endi kompyuterlar yonganda qulflangan holda turadi." if on
             else "Endi kompyuterlar yonganda qulflanmaydi.")
+
+
+# ---------------------------------------------------------------- tarmoq ruxsati (Windows xavfsizlik devori)
+def _open_firewall(port: int) -> None:
+    """Mijozlar adminni topishi/ulanishi uchun portlarni ochadi (administrator huquqi bo'lsa; bo'lmasa jim o'tadi)."""
+    if os.name != "nt" or os.environ.get("QORA_CLIENT_DRY") == "1":
+        return
+    import subprocess
+    for name, proto, p in (("QoraKlub-TCP", "TCP", port), ("QoraKlub-UDP", "UDP", club_server.DISCOVERY_PORT)):
+        try:
+            chk = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={name}"],
+                                 capture_output=True, text=True, creationflags=0x08000000)
+            if "No rules match" in (chk.stdout or "") or chk.returncode != 0:
+                subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={name}", "dir=in", "action=allow",
+                                f"protocol={proto}", f"localport={p}", "profile=any"], capture_output=True,
+                               creationflags=0x08000000)
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------- saytlarni cheklash
+def _tg_text(targets) -> str:
+    return "hamma kompyuterlar" if targets == "all" else ", ".join(targets) + "-kompyuter"
+
+
+def web_block(targets, names) -> str:
+    if not names:
+        return "Qaysi saytni taqiqlashni ayting (masalan: instagram, tiktok, yoki ijtimoiy tarmoqlar)."
+    club_server.web_update(targets, "add_block", names)
+    return f"{', '.join(names)}: {_tg_text(targets)} uchun taqiqlandi. 10-15 soniyada kuchga kiradi."
+
+
+def web_unblock(targets, names) -> str:
+    if not names:
+        return "Qaysi saytga ruxsat berishni ayting."
+    club_server.web_update(targets, "remove_block", names)
+    return f"{', '.join(names)}: {_tg_text(targets)} uchun taqiq olib tashlandi."
+
+
+def web_allow_only(targets, names) -> str:
+    if not names:
+        return "Qaysi saytlarga ruxsat berishni ayting (masalan: google.com va wikipedia.org)."
+    club_server.web_update(targets, "mode", mode="allow")
+    club_server.web_update(targets, "add_allow", names)
+    return f"{_tg_text(targets)}: faqat {', '.join(names)} ochiladi, qolgan saytlar yopiq."
+
+
+def web_off(targets="all") -> str:
+    club_server.web_update(targets, "clear")
+    return f"{_tg_text(targets)}: sayt cheklovi o'chirildi."
+
+
+def web_list() -> str:
+    return club_server.web_summary()
+
+
+def wall_open() -> str:
+    import webbrowser
+    cfg = club_server.load_config()
+    webbrowser.open(f"http://127.0.0.1:{cfg['port']}/?tab=wall#k={cfg['token']}")
+    return "Ekranlar devori ochildi: barcha kompyuterlar ekrani jonli ko'rinadi."
+
+
+def pack_make() -> str:
+    import club_pack
+    return club_pack.make_package()
+
+
+def settings_export() -> str:
+    import club_pack
+    return club_pack.export_settings()

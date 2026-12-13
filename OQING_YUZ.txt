@@ -1,0 +1,8 @@
+QORA SHAHZODA - TABIIY YUZ HARAKATLARI (qora-yuz1)
+1) assets\ui\index.html ni JarvisAI\assets\ui\ ga nusxalang (almashtiring). Qayta ishga tushiring (burchakda "v9 jonli").
+2) Markaziy oynadagi "👁 Yuzni sozla" tugmasini bosing va gologrammada 3 marta bosing:
+   1-og'iz markazi, 2-rasmdagi CHAP ko'z, 3-rasmdagi O'NG ko'z.
+   (Har bir rasm uchun bir marta; eslab qolinadi. Bekor qilish: tugmani yana bosing.)
+3) Qora gapirganda: og'iz va jag' bo'g'in ritmida harakatlanadi, "o/u" da yumaloq, "i/e" da keng; qoshlar urg'uda ko'tariladi, bosh biroz bosiladi; ko'zlar o'zi pirpiraydi (ba'zan ikki marta).
+   Jim turganda ham ko'zlar pirpiraydi, yengil jilmayadi.
+Eski "og'iz" belgisi bo'lsa, ko'zlar taxminan topiladi, lekin 3 nuqtani belgilash tabiiyroq.

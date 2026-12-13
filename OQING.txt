@@ -1,43 +1,5 @@
-KOMPYUTERXONA v6: HECH NARSA YOZMASDAN (faqat o'rnatish)
-
-NIMA O'ZGARDI
-- Mijozda klient.txt, token, SERVER, ID yozish KERAK EMAS. QoraKlient.exe ni ishga tushirasiz - o'zi adminni topadi, ulanadi,
-  admin raqam beradi, avto-yuklashni o'zi yoqadi.
-- Adminda .env shart emas (kompyuterxona rejimi data\club.json bilan o'zi yoqiladi).
-- Xavfsizlik: yangi kompyuter faqat admin "ulashga ruxsat ber" degan vaqtda (30 daqiqa) qabul qilinadi. Har bir kompyuter o'z
-  yashirin kalitini oladi. Birovning kompyuteri tarmoqqa kirib qolsa ham, ruxsatsiz ulana olmaydi.
-- Admin qo'shimcha: "5 kompyuterni chiqarib tashla" (kaliti bekor bo'ladi), "kompyuterlar yonganda qulflansin".
-
-O'RNATISH (1 marta)
-ADMIN KOMPYUTER
-1. Admin .exe ni (QoraShahzoda papkasi) qo'ying va ishga tushiring.
-   Birinchi marta ishga tushganda "yangi kompyuterlarni ulash 30 daqiqaga ochiq" deb aytadi/yozadi.
-2. Windows xavfsizlik oynasi chiqsa: "Allow access". (Chiqmasa, PowerShell Administrator'da:
-   New-NetFirewallRule -DisplayName QoraClubTCP -Direction Inbound -Protocol TCP -LocalPort 8765 -Action Allow
-   New-NetFirewallRule -DisplayName QoraClubUDP -Direction Inbound -Protocol UDP -LocalPort 8766 -Action Allow )
-
-HAR BIR MIJOZ KOMPYUTERDA
-1. QoraKlient.exe ni nusxalang (masalan C:\QoraKlient\) .
-2. Ustiga o'ng tugma -> "Run as administrator" (shunda avto-yuklash hamma hisoblar uchun yoqiladi).
-3. Tamom. 5-10 soniyadan keyin ekranda "Kompyuter administrator bilan ulandi" chiqadi.
-
-ADMINDA
-- "kompyuterxona holati"                        -> nechta ulandi
-- "hamma kompyuterlarda raqamini ko'rsat"        -> har bir ekranda o'z raqami chiqadi
-- "7 kompyuterning raqamini 12 qil"             -> stol raqamiga moslash
-- "ulanishni yop"                                -> hamma ulangach ulash oynasini yoping (tavsiya)
-- "yangi kompyuterlarni ulashga ruxsat ber"      -> keyin yangi kompyuter qo'shmoqchi bo'lsangiz
-- "kompyuterlar yonganda qulflansin"             -> hammasini sozlab bo'lgach
-
-BUYRUQLAR (oldingi versiyalardagidek hammasi ishlaydi)
-qulfla/och, vaqt ber/qo'sh, ekranni ko'rsat, xabar yoz, youtubeni/istalgan dasturni yop, hammasini yop,
-telegramni/chrome ni och, xavfsizligini tekshir, antivirus skanerini boshla, qayta yoq/o'chir.
-
-YANGILASH (git push -> Actions -> ikkala .exe):
-Eski .exe lar yangisi bilan ishlamaydi (juftlash yo'q). Hamma .exe ni yangilang. Admin data\club.json qolsin.
-Admin .exe yangilangach, ulash oynasi yopiq bo'ladi: "yangi kompyuterlarni ulashga ruxsat ber" deng, mijozlarni qayta ishga tushiring.
-
-ESLATMALAR
-- Windows'dagi qismlar (qulf ekrani, avto-yuklash, dastur ochish) uyda sinalmagan: birinchi kun 2-3 kompyuterda boshlang.
-- Mijozda oddiy (admin bo'lmagan) hisob ishlating, aks holda o'yinchi dasturni o'chirib qulfdan chiqadi.
-- Bitta tarmoq (router) bo'lishi kerak; Wi-Fi'da "client isolation" yoqilgan bo'lsa avto-topish ishlamaydi.
+1) Fayllarni JarvisAI papkasiga almashtiring.
+2) Terminalda: pip install pywin32   (Photoshop'ni boshqarish uchun)
+3) Qora Shahzodani qayta ishga tushiring.
+Rasm: Telegram 'Saqlangan xabarlar'ga rasm tashlang (telefondan boshqarish yoqilgan bo'lsin) yoki data\montaj papkasiga qo'ying.
+Buyruq: rasmni yaxshila | fonni olib tashla | fonni oq qil | ramka qo'y | rasmga yozuv qo'y: ... | kollaj qil

@@ -706,6 +706,66 @@ def _route_pro(tokens):
 CLUB_WORDS = ("kompyuterxona", "kompyuterxonani", "kompyuterxonada", "klub", "klubni", "mijoz", "mijozlar", "pk", "pklar")
 
 
+_WEB_SUFFIX = ("larni", "lari", "ning", "ni", "ga", "da", "dan", "lar")
+
+
+def _web_names(tokens, text):
+    """Matndan sayt/brend/to'plam nomlarini oladi: instagram, tiktok.com, ijtimoiy, vpn ..."""
+    import club_web
+    names = []
+    for d in re.findall(r"[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,24}", text.lower()):
+        names.append(d)
+    plain = [x for x in tokens if not x.isdigit()]
+    for x in plain:
+        cands = [x] + [x[:-len(sf)] for sf in _WEB_SUFFIX if x.endswith(sf) and len(x) - len(sf) >= 2]
+        for c in cands:
+            c = {"instagramni": "instagram", "yutub": "youtube", "tiktokni": "tiktok", "ijtimoiy": "ijtimoiy"}.get(c, c)
+            if (c in club_web.BRANDS or c in club_web.PRESETS) and c not in names:
+                names.append(c)
+                break
+    if _any(tokens, ("anonim", "proksi", "proxy")) and "vpn" not in names:
+        names.append("vpn")
+    # domen bo'laklari (google, com ...) brend sifatida qo'shilib ketmasin
+    return [n for n in names if not (n in ("com", "org", "net", "ru", "uz") )]
+
+
+def _route_clubweb(tokens, text):
+    import club
+    if not club.enabled():
+        return None
+    t = text.lower().replace("\u2019", "'").replace("`", "'")
+    has_club = any(x.startswith(("kompyuter", "klub", "mijoz", "pk")) for x in tokens)
+    if _any(tokens, ("devor", "devorni", "devori", "devorini")) and _any(tokens, ("ekran", "ekranlar", "ekranlarni")) \
+            or ("hamma" in tokens and _any(tokens, ("ekranlarni",)) and _any(tokens, ("ko'rsat", "korsat", "och", "ko'r"))):
+        return "club_wall", {}
+    if _any(tokens, ("paket", "paketini", "paketni", "o'rnatuvchi", "ornatuvchi")) and \
+            _any(tokens, ("klient", "klientni", "mijoz", "mijozlar", "kompyuter", "kompyuterlarga")) and \
+            _any(tokens, ("yasa", "yasab", "tayyorla", "tayyorlab", "qil", "ber", "tayyor")):
+        return "club_pack", {}
+    if _any(tokens, ("sozlama", "sozlamalar", "sozlamalarni")) and _any(tokens, ("eksport", "ko'chir", "kochir", "zip", "arxiv")) \
+            and _any(tokens, ("maxfiy", "admin", "yangi", "boshqa", "saqla")):
+        return "club_export", {}
+    web_ctx = _any(tokens, ("sayt", "saytlar", "saytni", "saytlarni", "saytga", "saytlarga", "cheklov", "cheklovni", "taqiq", "taqiqla"))
+    names = _web_names(tokens, t)
+    if not (web_ctx or (names and _any(tokens, ("taqiqla", "taqiqlang", "bloklab", "blokla", "yopib", "ruxsat")) and has_club)):
+        return None
+    nums = re.findall(r"(?<![\d.])(\d{1,3})(?![\d.])", re.sub(r"[a-z0-9-]+\.[a-z]{2,}", "", t))
+    targets = nums if nums and not _any(tokens, ("hamma", "hammasi", "barcha", "hammasida", "hamma")) else "all"
+    if _any(tokens, ("taqiqlangan", "taqiqlanganlar")) and _any(tokens, ("ro'yxat", "royxat", "ko'rsat", "korsat", "qaysi", "nima", "nimalar")):
+        return "club_web_list", {}
+    if _any(tokens, ("cheklov", "cheklovni", "cheklovlarni", "taqiqni", "taqiqlarni")) and \
+            _any(tokens, ("o'chir", "ochir", "olib", "bekor", "tozala", "o'chirib")):
+        return "club_web_off", {"targets": targets}
+    if "faqat" in tokens and names and _any(tokens, ("ruxsat", "ochiq", "och", "kirsin", "kirsa", "kirsin")):
+        return "club_web_allow", {"targets": targets, "names": names}
+    if _any(tokens, ("taqiqla", "taqiqlang", "taqiqlab", "taqiqlash", "blokla", "bloklang", "bloklab", "yopib")) and names:
+        return "club_web_block", {"targets": targets, "names": names}
+    if _any(tokens, ("ruxsat", "och", "oching", "ochib")) and names and web_ctx or \
+            (_any(tokens, ("ruxsat",)) and names and has_club):
+        return "club_web_unblock", {"targets": targets, "names": names}
+    return None
+
+
 def _route_club(tokens, text):
     import club
     if not club.enabled():
@@ -786,6 +846,8 @@ def _route_club(tokens, text):
         return "club_security", {"targets": targets}
     if _any(tokens, ("skaner", "skanerni", "skanerla", "skanerlang")) and _any(tokens, ("boshla", "boshlang", "ishga", "yur")):
         return "club_cmd", {"targets": targets, "cmd": "scan", "args": {}}
+    if any(x.startswith("qulfni") for x in tokens) and _any(tokens, ("och", "ochib", "oching", "ochsin", "ber")):
+        return "club_cmd", {"targets": targets, "cmd": "unlock", "args": {}}
     if _any(tokens, ("qulfla", "qulflab", "qulf", "qulflang", "blokla", "bloklab")):
         return "club_cmd", {"targets": targets, "cmd": "lock", "args": {}}
     if _any(tokens, ("qayta", "restart", "perezagruz")):
@@ -813,10 +875,222 @@ def _route_club(tokens, text):
     return None
 
 
+def _route_chess(tokens, text):
+    import tools_chess
+    t = text.lower().replace("\u2019", "'").replace("`", "'")
+    chess_word = any(x.startswith("shaxmat") for x in tokens)
+    if chess_word:
+        if _any(tokens, ("tugat", "tugatish", "to'xtat", "toxtat", "yop", "bekor", "chiq")):
+            return "chess_stop", {}
+        if any(x.startswith(("boshla", "o'yna", "oyna", "o'yin", "ochil", "yangi")) for x in tokens) or "o'ynaymiz" in tokens:
+            color = "qora" if re.search(r"\bqora\b", re.sub(r"qora\s+sha[hx]zod\w*", "", t)) else "oq"
+            return "chess_start", {"color": color}
+    if not tools_chess.active():
+        return None
+    if _any(tokens, ("qaytar", "qaytaring", "orqaga", "bekor")) and _any(tokens, ("yurish", "yurishni", "qaytar", "orqaga")):
+        return "chess_undo", {}
+    if _any(tokens, ("nega", "nimaga", "sababi", "tushuntir", "tushuntiring")) and len(tokens) <= 4:
+        return "chess_why", {}
+    if _any(tokens, ("pozitsiya", "pozitsiyani", "pozitsiyasi")):
+        return "chess_pos", {}
+    if _any(tokens, ("qiyinlik", "daraja", "darajasi", "darajani")) and _any(tokens, ("past", "oson", "o'rta", "orta", "yuqori", "kuchli", "qiyin")):
+        lv = "past" if _any(tokens, ("past", "oson")) else "yuqori" if _any(tokens, ("yuqori", "kuchli", "qiyin")) else "o'rta"
+        return "chess_level", {"level": lv}
+    if tools_chess.looks_like_move(text):
+        return "chess_move", {"text": text}
+    return None
+
+
+def _route_montaj(tokens, text):
+    low = text.lower()
+    if "musiqa" in low and any(w in low for w in ("olib tashla", "tozala", "o'chir", "ochir")) and "montaj" not in low:
+        return "music_clear", {}
+    if "montaj" in low and any(w in low for w in ("tozala", "o'chir", "ochir", "bo'shat", "boshat")):
+        return "montaj_clear", {}
+    if "montaj" in low and any(w in low for w in ("ro'yxat", "royxat", "ro‘yxat", "nimalar bor", "nechta")):
+        return "montaj_list", {}
+    vid = any(w in low for w in ("video", "klip", "reels", "shorts", "capcut", "kapkut", "montaj"))
+    if not vid or any(w in low for w in ("rasm", "foto", "photoshop", "fotoshop")) and "video" not in low and "klip" not in low:
+        return None
+    if "holat" in low and ("montaj" in low or "reels" in low):
+        return "story_status", {}
+    reels = any(w in low for w in ("reels", "shorts", "vertikal", "tiktok", "9:16"))
+    join = any(w in low for w in ("birlashtir", "montaj", "capcut", "kapkut", "reels", "shorts", "klip"))
+    do = any(x.startswith(("yasa", "qil", "yarat", "tayyorla", "chiqar", "boshla", "birlashtir", "kes")) for x in tokens)
+    if not (join and do):
+        return None
+    if "hikoya" in low or "multfilm" in low or "animatsiya" in low:
+        return None
+    text_part = text.split(":", 1)[1].strip() if ":" in text else ""
+    style = "kino" if any(w in low for w in ("sokin", "kino", "tinch", "yumshoq", "dramatik")) else "energik"
+    music = not any(w in low for w in ("musiqasiz", "musiqa qo'shma", "musiqa kerakmas"))
+    return "montaj", {"text": text_part, "vertical": reels, "style": style, "music": music}
+
+
+def _route_story(tokens, text):
+    t = text.lower()
+    if not any(x.startswith(("hikoya", "ertak", "multfilm", "multik", "animatsiya")) for x in tokens) and "video" not in tokens:
+        if not (any(x.startswith("video") for x in tokens)):
+            return None
+    if _any(tokens, ("holat", "holati", "qayerga", "tayyormi", "qachon")) and "video" in " ".join(tokens):
+        return "story_status", {}
+    if _any(tokens, ("to'xtat", "toxtat", "bekor")) and any(x.startswith("video") for x in tokens):
+        return "story_stop", {}
+    if not any(x.startswith(("yasa", "qil", "yarat", "tayyorla", "chiqar", "boshla")) for x in tokens):
+        return None
+    story = ""
+    if ":" in text:
+        story = text.split(":", 1)[1].strip()
+    if any(x.startswith(("animatsiya", "multfilm", "multik")) for x in tokens):
+        return "story_anim", {"story": story}
+    return "story_video", {"story": story}
+
+
+BRIEF_PHRASES = ("ertalabki xulosa", "kunni boshla", "kun rejasi", "xayrli tong", "bugungi reja", "bugun nima ishlar",
+                 "kun xulosasi", "bugungi xulosa", "ertalabki yangilik")
+
+
+def _route_brief_reply(text: str):
+    low = text.lower().strip()
+    if any(p in low for p in BRIEF_PHRASES):
+        return "day_brief", {}
+    m = re.match(r"^(?:unga|ularga|oxirgi yozganga)\s+(.+?)\s+deb\s+(?:yoz|javob|yubor)\w*\s*$", text.strip(), re.I | re.S)
+    if not m:
+        m = re.match(r"^(?:unga\s+)?(?:javob|yoz)\w*\s*(?:ber|yoz|yubor)?\w*\s*[:\-]\s*(.+)$", text.strip(), re.I | re.S)
+    if not m:
+        m = re.match(r"^unga\s+(?:yoz|javob)\w*\s+(.+)$", text.strip(), re.I | re.S)
+    if m:
+        body = m.group(1).strip()
+        if body:
+            return "tg_reply", {"text": body[:1].upper() + body[1:]}
+    return None
+
+
+def _route_memo(text: str):
+    import re as _re
+    low = text.lower().replace("’", "'").replace("‘", "'")
+    m = _re.search(r"\b(?:yodlab\s+qo?l|yodingda\s+tut|eslab\s+qol|xotirangga\s+yoz)\b[\s:,-]*(.*)$", text.strip(), _re.I | _re.S)
+    if m:
+        before = _re.sub(r"^\s*qora\s*shaxzoda[,\s]*", "", text.strip()[:m.start()], flags=_re.I).strip()
+        content = (before + " " + m.group(1)).strip() if 0 < len(before.split()) <= 4 else m.group(1)
+        return "memo_add", {"text": content}
+    if "daftar" in low and any(w in low for w in ("ko'rsat", "royxat", "ro'yxat", "nimalar", "o'qi", "ayt")):
+        return "memo_list", {}
+    if "nima yodlab" in low or "nimalarni yodlab" in low:
+        return "memo_list", {}
+    if _re.search(r"\b(unut|o'chir|ochir)\b", low) and ("xotira" in low or "yodlab" in low):
+        dg = _re.search(r"\d+", low)
+        arg = dg.group() if dg else ("hammasini" if any(w in low for w in ("hammasi", "barcha", "hamma")) else _re.sub(r"\b(xotiradan|xotirani|daftardan|unut|o'chir|ochir)\w*", "", low).strip())
+        return "memo_forget", {"arg": arg}
+    m = _re.match(r"^\s*(?:xotiradan|yodlab\s+qolganlardan)\s+(?:qidir|top|izla)\w*[\s:,-]*(.*)$", text.strip(), _re.I | _re.S)
+    if m:
+        return "memo_find", {"q": m.group(1)}
+    if _re.search(r"\b(yodlab\s+qolgan|eslab\s+qolgan|yodingda)\w*\b", low) or ("qayerda edi" in low or "qaerda edi" in low):
+        return "memo_find", {"q": text}
+    return None
+
+
+def _route_life(text: str):
+    low = text.lower().replace("’", "'").replace("‘", "'")
+    has = lambda *w: any(x in low for x in w)
+    mm = _route_memo(text)
+    if mm:
+        return mm
+    if has("telefondan boshqar", "telefon orqali boshqar", "masofadan boshqar"):
+        return ("remote_off", {}) if has("o'chir", "ochir", "to'xtat", "toxtat", "bekor") else ("remote_on", {})
+    # fayllarni tartiblash
+    if has("tartibla", "saralab", "tartibga sol"):
+        if has("bekor", "qaytar"):
+            return "organize_undo", {}
+        folder = "Downloads"
+        for key, words in (("Desktop", ("ish stoli", "stol")), ("Documents", ("hujjatlar",)), ("Pictures", ("rasmlar",)),
+                           ("Videos", ("video",)), ("Downloads", ("yuklama", "yuklab", "download"))):
+            if has(*words):
+                folder = key
+                break
+        return "organize", {"folder": folder}
+    # xarajat daftari
+    spend = has("sarfladim", "sarfladik", "xarajat qildim", "to'ladim", "toladim", "ishlatdim", "xarid qildim", "sotib oldim")
+    income = has("kirim bo'ldi", "kirim boldi", "daromad", "oylik tushdi", "pul tushdi", "tushdi", "topdim")
+    if has("xarajat", "sarf") and has("o'chir", "ochir", "bekor") and has("oxirgi"):
+        return "expense_undo", {}
+    if has("qancha sarfla", "xarajatlarim", "xarajatlar xulosa", "xarajat xulosa", "xarajat hisobot", "xarajatlar hisobot",
+           "qancha xarajat", "sarfim"):
+        period = "oy" if has("oy") else "hafta" if has("hafta") else "bugun"
+        return "expense_report", {"period": period}
+    if spend or income:
+        import tools_life
+        amt = tools_life.parse_amount(low)
+        if amt:
+            note = re.sub(r"\d[\d\s.,]*\s*(ming|mln|million|so'm|som|sum)?", " ", low)
+            for w in ("bugun", "kecha", "sarfladim", "sarfladik", "xarajat", "qildim", "to'ladim", "toladim", "ishlatdim",
+                      "sotib", "oldim", "xarid", "kirim", "bo'ldi", "boldi", "daromad", "oylik", "tushdi", "pul", "topdim",
+                      "so'm", "som", "ming", "million", "uchun", "ga", "ni", "deb", "yoz", "yozib", "qo'y",
+                      "bir", "ikki", "uch", "to'rt", "besh", "olti", "yetti", "sakkiz", "to'qqiz", "o'n", "yigirma",
+                      "o'ttiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "to'qson", "yuz"):
+                note = re.sub(r"\b" + re.escape(w) + r"\b", " ", note)
+            note = re.sub(r"[,.:;-]+", " ", note)
+            note = re.sub(r"\s+", " ", note).strip()
+            return "expense_add", {"amount": amt, "kind": "kirim" if income and not spend else "chiqim", "note": note}
+    return None
+
+
+def _route_photo(text: str):
+    low = text.lower().replace("’", "'").replace("‘", "'")
+    has = lambda *w: any(x in low for x in w)
+    if has("kollaj"):
+        return "photo_edit", {"action": "collage"}
+    if has("fon") and has("olib tashla", "o'chir", "ochir", "kes", "yo'qot", "yoqot", "shaffof"):
+        return "photo_edit", {"action": "cutout"}
+    if re.search(r"\bfon", low) and has("qil", "almashtir", "o'zgartir", "ozgartir", "qo'y", "qoy"):
+        for c in sorted(("oq", "qora", "qizil", "ko'k", "kok", "yashil", "sariq", "pushti", "kulrang", "to'q sariq",
+                         "binafsha", "havorang", "jigarrang"), key=len, reverse=True):
+            if re.search(r"\b" + re.escape(c), low):
+                return "photo_edit", {"action": "bg", "color": c}
+    if has("ramka"):
+        col = ""
+        for c in ("qora", "qizil", "ko'k", "yashil", "sariq", "pushti", "oq"):
+            if re.search(r"\b" + c, low):
+                col = c
+                break
+        return "photo_edit", {"action": "frame", "color": col}
+    m = re.search(r"(?:rasm\w*\s+)?(?:yozuv|matn)\w*\s*(?:qo'y|qoy|yoz)\w*\s*[:\-]\s*(.+)$", text.strip(), re.I | re.S)
+    if m:
+        return "photo_edit", {"action": "text", "text": m.group(1).strip()}
+    if has("rasm") and has("yaxshila", "retush", "tuzat", "chiroyli qil", "sifatini oshir", "montaj"):
+        return "photo_edit", {"action": "enhance"}
+    return None
+
+
 def route(text: str):
     tokens = _clean_tokens(text)
     if not tokens:
         return None
+
+    chess_hit = _route_chess(tokens, text)
+    if chess_hit:
+        return chess_hit
+
+    br = _route_brief_reply(text)
+    if br:
+        return br
+    lf = _route_life(text)
+    if lf:
+        return lf
+    ph = _route_photo(text)
+    if ph:
+        return ph
+    mt_hit = _route_montaj(tokens, text)
+    if mt_hit:
+        return mt_hit
+
+    story_hit = _route_story(tokens, text)
+    if story_hit:
+        return story_hit
+
+    cw_hit = _route_clubweb(tokens, text)
+    if cw_hit:
+        return cw_hit
 
     club_hit = _route_club(tokens, text)
     if club_hit:

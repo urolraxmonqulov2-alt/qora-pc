@@ -1,0 +1,6 @@
+QORA SHAHZODA - RAMKA QIMIRLAMAYDI, QAHRAMON JONLANADI (qora-jonli2)
+assets\ui\index.html ni JarvisAI\assets\ui\ ga nusxalang (almashtiring), Qora Shahzodani qayta oching (burchakda "v15 jonli").
+- Butun rasm (ramka, fon, taxt, bayroqlar) endi QIMIRLAMAYDI: titrash, siljish, glitch, skan chiziqlarining yurishi olib tashlandi.
+- Faqat Qora Shahzoda jonli: bosh sekin egiladi va buriladi, yelka/ko'krak nafas oladi, ko'zlar nur bilan nafas oladi,
+  pirpiraydi, qosh va og'iz gapirganda harakatlanadi, his-tuyg'u mimikasi.
+Kuchsiz/ortiqcha tuyulsa ayting - harakat kuchini sozlayman.

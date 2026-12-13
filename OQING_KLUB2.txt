@@ -1,0 +1,38 @@
+QORA-KLUB2: SAYT CHEKLASH + EKRANLAR DEVORI + OSON O'RNATISH
+=============================================================
+1) ZIP ichidagi hamma fayllarni JarvisAI papkasiga ko'chiring (ustiga yozing, "Replace").
+   Yangi fayllar: club_web.py, club_pack.py.  Maxfiy narsa yo'q.
+
+2) Admin kompyuterida Qora ni qayta ishga tushiring. Panel manzili o'sha (data\club_panel.txt).
+   Panelda endi 3 bo'lim bor: Kompyuterlar | Ekranlar devori | Saytlar.
+
+3) OVOZ/YOZMA BUYRUQLAR:
+   - "ekranlar devorini och"
+   - "hamma kompyuterda instagramni taqiqla" / "3-kompyuterga telegramni taqiqla"
+   - "hamma kompyuterlarda ijtimoiy tarmoqlarni taqiqla"  (vpn, video ham bor)
+   - "faqat google.com va wikipedia.org saytlarga ruxsat ber"
+   - "5-kompyuterga instagramga ruxsat ber"
+   - "sayt cheklovini o'chir" / "taqiqlangan saytlar ro'yxatini ko'rsat"
+   - "klient paketini yasa"  -> data\paket\QoraKlient_paket papkasi va zip
+   - "sozlamalarni yangi admin uchun zip qilib ber" (MAXFIY zip: .env + club.json)
+
+4) EXE YIG'ISH (bir marta, hammasini sinagach):
+   PyCharm -> Git -> Commit -> Push (private repo). Actions ikkita fayl beradi:
+   qora-shahzoda-exe (admin) va qora-klient-exe (QoraKlient.exe).
+   .env, data\club.json, qora_tg.session ni GitHub'ga YUBORMANG.
+   QoraKlient.exe ni admin exe turgan papkaga qo'ying.
+
+5) MIJOZ KOMPYUTERLARGA O'RNATISH (har biriga 1 daqiqa):
+   Admin kompyuterida "klient paketini yasa" deng. Chiqqan QoraKlient_paket papkani fleshkaga oling.
+   Har bir kompyuterda ORNATISH.bat ni bosing -> "Ha" -> tamom. Token ichida tayyor.
+   Olib tashlash: OCHIRISH.bat.
+
+6) ERTAGA SINASH TARTIBI:
+   a) 1 ta kompyuterda o'rnating -> panelda paydo bo'lsin, "Saytlar" bo'limida "himoya ishlayapti" chiqsin.
+   b) Ekranlar devorida o'sha kompyuter ekrani ko'rinsin (3 soniyada yangilanadi).
+   c) "instagramni taqiqla" deng, 15 soniyadan keyin Edge, Chrome va Yandex da tekshiring.
+      Yandex da ishlamasa menga ayting.
+   d) Hammasi ishlasa, qolgan kompyuterlarga o'rnating.
+
+ESLATMA: sayt cheklovi 100% emas (VPN, telefon hotspoti). Routerda oilaviy DNS (1.1.1.3) ham qo'shing.
+Mijozlarga kompyuterlar kuzatilishini ogohlantiring (e'lon qoldiring).

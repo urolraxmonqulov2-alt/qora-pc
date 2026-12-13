@@ -239,6 +239,31 @@ def listen(handler) -> None:
     _run(go(), timeout=60)
 
 
+def listen_saved(handler, photo_dir=None) -> None:
+    """"Saqlangan xabarlar" (o'zingiz bilan chat) ga yozilgan har bir matn/rasm uchun handler(matn, rasm_yo'li)
+    alohida oqimda chaqiriladi. Telefondan shu chatga faqat hisob egasi yoza oladi."""
+
+    async def go():
+        from telethon import events
+
+        c = await _get_client()
+
+        @c.on(events.NewMessage(chats="me"))
+        async def _on_saved(event):
+            try:
+                txt = event.raw_text or ""
+                path = None
+                if event.photo and photo_dir:
+                    os.makedirs(photo_dir, exist_ok=True)
+                    path = await event.download_media(file=os.path.join(photo_dir, f"tg_{event.id}.jpg"))
+                if txt or path:
+                    threading.Thread(target=handler, args=(txt, path), daemon=True).start()
+            except Exception:
+                pass
+
+    _run(go(), timeout=60)
+
+
 def context(chat_id, n: int = 6):
     """Oxirgi n xabar: [{'out': bool, 'text': str, 'age': soniya}] (eskidan yangiga)."""
     from datetime import datetime, timezone

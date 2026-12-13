@@ -15,6 +15,7 @@ import tools_macro
 import nlu
 import tg_auto
 import tools_tg
+import tools_life
 import tools_system
 import tools_web
 import cloud
@@ -227,6 +228,69 @@ def run_tool(name: str, args: dict) -> str:
             return tools_pro.keyboard_layout(args["lang"])
         if name == "dark_mode":
             return tools_pro.dark_mode(bool(args["on"]))
+        if name == "photo_edit":
+            import tools_photo
+            return tools_photo.edit(args.get("action", "enhance"), args.get("color", ""), args.get("text", ""))
+        if name == "remote_on":
+            import tg_remote
+            return tg_remote.set_enabled(True)
+        if name == "remote_off":
+            import tg_remote
+            return tg_remote.set_enabled(False)
+        if name in ("memo_add", "memo_list", "memo_forget", "memo_find"):
+            import tools_memo
+            if name == "memo_add":
+                return tools_memo.add(args.get("text", ""))
+            if name == "memo_list":
+                return tools_memo.list_()
+            if name == "memo_forget":
+                return tools_memo.forget(args.get("arg", ""))
+            return tools_memo.find(args.get("q", ""))
+        if name == "expense_add":
+            return tools_life.add_expense(int(args["amount"]), args.get("kind", "chiqim"), args.get("note", ""))
+        if name == "expense_report":
+            return tools_life.report(args.get("period", "bugun"))
+        if name == "expense_undo":
+            return tools_life.undo_expense()
+        if name == "organize_undo":
+            return tools_life.undo_organize()
+        if name == "organize":
+            key = args.get("folder", "Downloads")
+            folder = tools_pc.known_dirs().get(key)
+            if not folder:
+                return "Bu papkani topa olmadim."
+            return tools_life.organize(folder, tools_pc.FOLDER_UZ.get(key, key), ask_confirmation)
+        if name == "tg_reply":
+            info = tg_auto.last()
+            if not info:
+                return "Dastur ishga tushgandan beri sizga hech kim Telegramda yozmagan."
+            if not ask_confirmation(f"{info['name']} ga «{args['text']}» deb javob yuborasizmi?"):
+                return "Bekor qilindi."
+            try:
+                tools_tg.send(info["chat_id"], args["text"])
+                return f"{info['name']} ga javob yubordim."
+            except tools_tg.TgError as e:
+                return str(e)
+        if name == "day_brief":
+            parts = []
+            try:
+                parts.append(tools_info.time_now())
+            except Exception:
+                pass
+            try:
+                parts.append(tools_web.get_weather("Toshkent"))
+            except Exception:
+                pass
+            try:
+                parts.append("Eslatmalar: " + tools_docs.list_reminders())
+            except Exception:
+                pass
+            try:
+                if os.path.exists(tools_tg.SESSION + ".session"):
+                    parts.append("Telegram: " + tools_tg.unread())
+            except Exception:
+                pass
+            return " ".join(p.strip() for p in parts if p) or "Bugun uchun ma'lumot topa olmadim."
         # ---- Telegram (xabar va fayl yuborish har doim tasdiq bilan)
         if name in ("tg_send", "tg_send_file", "tg_unread", "tg_read"):
             try:
@@ -330,6 +394,92 @@ def run_tool(name: str, args: dict) -> str:
         if name == "club_status":
             import club
             return club.status()
+        if name == "story_video":
+            import tools_story
+            story = (args.get("story") or "").strip()
+            if not story:
+                try:
+                    import paths as _p
+                    with open(os.path.join(_p.app_dir(), "data", "hikoya.txt"), encoding="utf-8") as _f:
+                        story = _f.read().strip()
+                except OSError:
+                    return "Hikoyani yozing: 'hikoyadan video yasa: ...' yoki data/hikoya.txt fayliga saqlang."
+            return tools_story.start(story)
+        if name == "story_anim":
+            import tools_anim
+            story = (args.get("story") or "").strip()
+            if not story:
+                try:
+                    import paths as _p
+                    with open(os.path.join(_p.app_dir(), "data", "hikoya.txt"), encoding="utf-8") as _f:
+                        story = _f.read().strip()
+                except OSError:
+                    return "Hikoyani data/hikoya.txt fayliga yozing, keyin 'animatsiyali multfilm yasa' deng."
+            return tools_anim.start(story)
+        if name == "music_clear":
+            import tools_montaj
+            return tools_montaj.clear_music()
+        if name == "montaj_clear":
+            import tools_montaj
+            return tools_montaj.clear()
+        if name == "montaj_list":
+            import tools_montaj
+            return tools_montaj.listing()
+        if name == "montaj":
+            import tools_montaj
+            return tools_montaj.start(args.get("text", ""), bool(args.get("vertical")), args.get("style", "energik"), args.get("music", True))
+        if name == "story_status":
+            import tools_story
+            try:
+                import tools_montaj
+                if tools_montaj._state["busy"]:
+                    return tools_montaj.status()
+            except Exception:
+                pass
+            return tools_story.status()
+        if name == "story_stop":
+            import tools_story
+            return tools_story.stop()
+        if name == "chess_start":
+            import tools_chess
+            return tools_chess.start(args.get("color", "oq"))
+        if name == "chess_move":
+            import tools_chess
+            return tools_chess.move(args["text"])
+        if name == "chess_undo":
+            import tools_chess
+            return tools_chess.undo()
+        if name == "chess_stop":
+            import tools_chess
+            return tools_chess.stop()
+        if name == "chess_pos":
+            import tools_chess
+            return tools_chess.position()
+        if name == "chess_level":
+            import tools_chess
+            return tools_chess.set_level(args["level"])
+        if name == "chess_why":
+            import tools_chess
+            return tools_chess.why()
+        if name in ("club_web_block", "club_web_unblock", "club_web_allow", "club_web_off", "club_web_list",
+                    "club_wall", "club_pack", "club_export"):
+            import club
+            tg = args.get("targets", "all")
+            if name == "club_web_block":
+                return club.web_block(tg, args.get("names"))
+            if name == "club_web_unblock":
+                return club.web_unblock(tg, args.get("names"))
+            if name == "club_web_allow":
+                return club.web_allow_only(tg, args.get("names"))
+            if name == "club_web_off":
+                return club.web_off(tg)
+            if name == "club_web_list":
+                return club.web_list()
+            if name == "club_wall":
+                return club.wall_open()
+            if name == "club_pack":
+                return club.pack_make()
+            return club.settings_export()
         if name == "club_pair":
             import club
             return club.pair_open() if args["on"] else club.pair_close()

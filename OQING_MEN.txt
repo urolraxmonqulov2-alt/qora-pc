@@ -1,0 +1,6 @@
+O'Z RASMINGIZNI GOLOGRAMMA QILISH (qora-gologramma4)
+1) assets\ui\index.html ni JarvisAI\assets\ui\ ga nusxalang (almashtiring).
+2) Qora Shahzodani yoping va qayta oching (burchakda "v6 gologramma").
+3) Markaziy oynaning tepasidagi "Mening gologrammam" tugmasini bosing va rasmingizni tanlang.
+4) Qaytarish: "x" tugmasi. Rasm shu kompyuterda eslab qolinadi.
+Maslahat: bo'yingizdan tepasi, oddiy fonli, yuzingiz aniq rasm eng yaxshi chiqadi.

@@ -25,6 +25,28 @@
   dialog img{max-width:min(88vw,900px);display:block;border-radius:8px}
   #login{max-width:360px;margin:20vh auto;padding:20px;background:var(--card);border-radius:12px;border:1px solid var(--line)}
   input{width:100%;padding:9px;margin:8px 0;background:#0f1a29;color:var(--tx);border:1px solid var(--line);border-radius:8px;font:inherit}
+  [hidden]{display:none!important}
+  nav{display:flex;gap:6px;padding:10px 16px 0}
+  nav button.on{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}
+  #wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;padding:16px}
+  .w{background:var(--card);border:2px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
+  .w.bad{border-color:var(--red);box-shadow:0 0 10px #ff5d5d88}
+  .w img,.w .none{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#0a1018}
+  .w .none{display:flex;align-items:center;justify-content:center;color:var(--off)}
+  .w .cap{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;font-size:13px}
+  .w .cap b{font-size:16px} .w .cap span{color:var(--mut);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .w.off{opacity:.45}
+  #sites{padding:16px;max-width:980px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  .box h3{margin:0 0 8px;font-size:16px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chip{background:#0f1a29;border:1px solid var(--line);border-radius:14px;padding:3px 10px;font-size:13px;cursor:pointer}
+  .chip:hover{border-color:var(--red)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+  .row input{flex:1;min-width:180px;margin:0}
+  select{background:#0f1a29;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px;font:inherit}
+  .warn{color:#ffd27a;font-size:13px} .good{color:var(--ok);font-size:13px}
+  dialog img.big{max-width:min(94vw,1280px)}
 </style>
 </head>
 <body>
@@ -43,9 +65,25 @@
   <button id="allMsg">Hammaga xabar</button>
   <button id="allOff" class="red">Hammasini o'chir</button>
 </header>
+<nav><button id="t1" class="on">Kompyuterlar</button><button id="t2">Ekranlar devori</button><button id="t3">Saytlar</button></nav>
 <div id="grid"></div>
+<div id="wall" hidden></div>
+<div id="sites" hidden>
+  <div class="box"><h3>Sayt cheklovi</h3>
+    <div class="row"><span>Kimlar uchun:</span><select id="wtarget"><option value="all">Hamma kompyuter</option></select>
+      <span>Rejim:</span><select id="wmode"><option value="off">O'chiq</option><option value="block">Taqiqlangan saytlar ro'yxati</option><option value="allow">Faqat ruxsat etilgan saytlar</option></select>
+      <button id="wreset" title="Shu kompyuter umumiy qoidaga qaytadi">Umumiy qoidaga qaytar</button></div>
+    <div class="row"><button class="pre" data-p="ijtimoiy">+ Ijtimoiy tarmoqlar</button><button class="pre" data-p="video">+ Video saytlar</button><button class="pre" data-p="vpn">+ VPN / anonimayzer</button></div>
+    <div class="row"><input id="wadd" placeholder="Sayt yoki brend: instagram, tiktok.com, ..."><button id="wb">Taqiqla</button><button id="wa">Ruxsat ber</button></div>
+    <div><b>Taqiqlangan:</b><div class="chips" id="cblock"></div></div>
+    <div><b>Ruxsat etilgan:</b><div class="chips" id="callow"></div></div>
+    <div class="st">Chip ustiga bosilsa, ro'yxatdan olib tashlanadi. O'zgarish 10-15 soniyada kompyuterlarga yetadi.</div>
+    <div class="row"><button id="wclear" class="red">Hamma cheklovni o'chir</button><span id="wsum" class="st"></span></div>
+  </div>
+  <div class="box"><h3>Kompyuterlardagi himoya holati</h3><div id="agents" class="st"></div></div>
 </div>
-<dialog id="dlg"><img id="shot" alt=""><div style="text-align:right;margin-top:8px"><button onclick="dlg.close()">Yopish</button></div></dialog>
+</div>
+<dialog id="dlg"><img id="shot" class="big" alt=""><div style="text-align:right;margin-top:8px"><button onclick="dlg.close()">Yopish</button></div></dialog>
 <script>
 const $ = s => document.querySelector(s);
 const dlg = $('#dlg');
@@ -145,8 +183,86 @@ $('#allUnlock').onclick = () => cmd('all','unlock');
 $('#pairBtn').onclick = async () => { const j = await (await api('/api/admin', {action:'pair_open', minutes:30})).json(); alert(j.msg + " Mijoz dasturini ishga tushirsangiz, o'zi ulanadi."); };
 $('#allMsg').onclick = () => { const m=prompt('Hammaga xabar:'); if(m) cmd('all','message',{text:m}); };
 $('#allOff').onclick = () => confirm("HAMMA kompyuterni o'chiramizmi?") && cmd('all','shutdown');
+
+// ---------------- bo'limlar
+let tab = 1;
+function setTab(n){ tab=n; ['t1','t2','t3'].forEach((id,i)=>$('#'+id).classList.toggle('on',i+1===n));
+  $('#grid').hidden = n!==1; $('#wall').hidden = n!==2; $('#sites').hidden = n!==3;
+  if(n===2) loadWall(); if(n===3) loadSites(); }
+$('#t1').onclick=()=>setTab(1); $('#t2').onclick=()=>setTab(2); $('#t3').onclick=()=>setTab(3);
+
+// ---------------- ekranlar devori
+let focusId = '';
+async function loadWall() {
+  try {
+    const j = await (await api('/api/wall' + (focusId ? '?focus='+encodeURIComponent(focusId) : ''))).json();
+    const els = j.pcs.map(p => {
+      const d = document.createElement('div');
+      d.className = 'w' + (p.blocked ? ' bad' : '') + (!p.online ? ' off' : '');
+      let m;
+      if (p.img) { m = document.createElement('img'); m.src = 'data:image/jpeg;base64,' + p.img; }
+      else { m = document.createElement('div'); m.className='none'; m.textContent = !p.online ? "o'chiq" : p.locked ? 'qulflangan' : 'kutilmoqda...'; }
+      const c = document.createElement('div'); c.className='cap';
+      const b = document.createElement('b'); b.textContent = p.id;
+      const t = document.createElement('span'); t.textContent = (p.blocked ? '⚠ ' : '') + (p.title || '');
+      c.append(b, t); d.append(m, c);
+      d.onclick = () => openBig(p.id);
+      return d;
+    });
+    $('#wall').replaceChildren(...els);
+    if (dlg.open && focusId) { const q = j.pcs.find(x => x.id === focusId); if (q && q.img) $('#shot').src = 'data:image/jpeg;base64,' + q.img; }
+  } catch(e) {}
+}
+function openBig(id){ focusId = id; $('#shot').removeAttribute('src'); dlg.showModal(); loadWall(); }
+dlg.addEventListener('close', () => { focusId = ''; });
+
+// ---------------- saytlar
+async function loadSites() {
+  try {
+    const t = $('#wtarget').value || 'all';
+    const [w, pcs] = await Promise.all([api('/api/web').then(r=>r.json()), api('/api/pcs').then(r=>r.json())]);
+    const sel = $('#wtarget'); const cur = sel.value;
+    if (sel.options.length !== pcs.pcs.length + 1) {
+      sel.replaceChildren(new Option('Hamma kompyuter','all'), ...pcs.pcs.map(p=>new Option(p.id+'-kompyuter', p.id)));
+      sel.value = [...sel.options].some(o=>o.value===cur) ? cur : 'all';
+    }
+    const pol = t === 'all' ? w.global : (w.pcs[t] || w.global);
+    if (document.activeElement !== $('#wmode')) $('#wmode').value = pol.mode;
+    const chips = (id, list, act) => $('#'+id).replaceChildren(...list.map(d => { const c=document.createElement('span'); c.className='chip'; c.textContent=d+' ✕';
+      c.onclick = () => webDo(act, [d]); return c; }));
+    chips('cblock', pol.block, 'remove_block'); chips('callow', pol.allow, 'remove_allow');
+    $('#wsum').textContent = w.summary;
+    const ag = $('#agents'); const rows = pcs.pcs.map(p => {
+      const a = p.agent || {};
+      let txt, cls = 'st';
+      if (!p.online) txt = "o'chiq";
+      else if (!a.t) { txt = "agent hali xabar bermadi (o'rnatilmagan bo'lishi mumkin)"; cls='warn'; }
+      else if (!a.admin) { txt = "administrator huquqi YO'Q: saytlarni cheklab bo'lmaydi. ORNATISH.bat orqali o'rnating."; cls='warn'; }
+      else if (!a.ok) { txt = 'xato: ' + (a.err||''); cls='warn'; }
+      else { txt = 'himoya ishlayapti'; cls='good'; }
+      const d = document.createElement('div'); d.className = cls; d.textContent = p.id + ': ' + txt; return d; });
+    ag.replaceChildren(...(rows.length ? rows : [document.createTextNode("kompyuter yo'q")]));
+  } catch(e) {}
+}
+const targets = () => { const v = $('#wtarget').value || 'all'; return v === 'all' ? 'all' : [v]; };
+async function webDo(action, names, mode) {
+  await api('/api/web', {action, targets: targets(), names: names||[], mode}); loadSites();
+}
+$('#wtarget').onchange = loadSites;
+$('#wmode').onchange = () => webDo('mode', [], $('#wmode').value);
+$('#wb').onclick = () => { const v = $('#wadd').value.split(/[ ,;]+/).filter(Boolean); if (v.length) { webDo('add_block', v); $('#wadd').value=''; } };
+$('#wa').onclick = () => { const v = $('#wadd').value.split(/[ ,;]+/).filter(Boolean); if (v.length) { webDo('add_allow', v); $('#wadd').value=''; } };
+document.querySelectorAll('.pre').forEach(b => b.onclick = () => webDo('add_block', [b.dataset.p]));
+$('#wclear').onclick = () => confirm("Hamma sayt cheklovlari o'chirilsinmi?") && webDo('clear');
+$('#wreset').onclick = () => { if ($('#wtarget').value !== 'all') webDo('reset_pc'); };
+
+// havola orqali kirish: ...#k=TOKEN (ekranlar devori yorlig'i uchun)
+try { const m = location.hash.match(/k=([^&]+)/); if (m) { token = decodeURIComponent(m[1]); localStorage.setItem('club_token', token); history.replaceState(null,'',location.pathname); }
+      if (/w=1/.test(location.hash+'')) {} } catch(e) {}
 token ? showApp() : showLogin();
-setInterval(() => { if (!$('#app').hidden && !dlg.open) load(); }, 3000);
+setInterval(() => { if ($('#app').hidden) return;
+  if (tab===1 && !dlg.open) load(); else if (tab===2) loadWall(); else if (tab===3 && document.activeElement.tagName!=='INPUT') loadSites(); }, 3000);
+if (new URLSearchParams(location.search).get('tab')==='wall') setTimeout(()=>setTab(2),50);
 </script>
 </body>
 </html>

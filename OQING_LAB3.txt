@@ -1,0 +1,4 @@
+QORA SHAHZODA - KATTA OCHILADIGAN OG'IZ (qora-yuz5)
+assets\ui\index.html ni JarvisAI\assets\ui\ ga nusxalang (almashtiring), Qora Shahzodani qayta oching (burchakda "v13 jonli").
+Og'iz kattaroq ochiladi, ichida ko'k nur, yuqori tishlar va til yoritilgan; yuqori lab tekis, pastki yumaloq.
+Hali ham ko'p/oz tuyulsa ayting: ochilish kattaligini oshirib-kamaytiraman.

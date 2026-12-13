@@ -1,0 +1,7 @@
+QORA SHAHZODA - SIZ TASHLAGAN RASM GOLOGRAMMADA (qora-yuz2)
+Nusxalang (almashtiring):
+  assets\ui\hero.jpg   -> JarvisAI\assets\ui\hero.jpg      (sizning tashlagan rasmingiz)
+  assets\ui\index.html -> JarvisAI\assets\ui\index.html
+Qayta ishga tushiring (burchakda "v10 jonli"). Yuz nuqtalari (og'iz, ko'zlar) bu rasm uchun tayyor, qo'lda belgilash shart emas.
+Chiqmasa: oynada Ctrl+F5 emas, Qora Shahzodani to'liq yopib qayta oching.
+Nuqta joyi noto'g'ri tuyulsa: "👁 Yuzni sozla" tugmasi bilan o'zingiz belgilang.

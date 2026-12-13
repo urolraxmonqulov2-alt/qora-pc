@@ -1,0 +1,9 @@
+QORA SHAHZODA - RASM TASHLASH (qora-rasm2)
+
+1) Zip ichidagi 2 faylni JarvisAI papkasiga nusxalang (almashtiring):
+   webui.py              -> JarvisAI\webui.py
+   assets\ui\index.html  -> JarvisAI\assets\ui\index.html
+2) Qora Shahzodani qayta ishga tushiring.
+3) Rasmni oynaga TASHLANG (drag-drop), yoki Ctrl+V bilan qo'ying, yoki 📎 tugmasini bosing.
+4) Keyin yozing: "rasmni yaxshila", "fonni olib tashla", "ramka qo'y", "rasmga yozuv qo'y", "kollaj qil".
+Xabar uzunligi endi 20000 belgigacha (uzun hikoya sig'adi).

@@ -1,7 +1,15 @@
 """Xavfli buyruqlarni tasdiqlash qatlami.
 Mikrofon rejimida main.py ovozli tasdiq (ha / yo'q deyish) ulaydi."""
 
+import threading
+
 _handler = None
+_local = threading.local()
+
+
+def set_thread_handler(fn) -> None:
+    """Faqat shu oqim uchun tasdiq usuli (masalan, telefondan kelgan buyruq). None bo'lsa o'chadi."""
+    _local.handler = fn
 
 
 def set_handler(fn) -> None:
@@ -11,9 +19,10 @@ def set_handler(fn) -> None:
 
 
 def ask_confirmation(question: str) -> bool:
-    if _handler is not None:
+    h = getattr(_local, "handler", None) or _handler
+    if h is not None:
         try:
-            return bool(_handler(question))
+            return bool(h(question))
         except Exception as e:
             print(f"[Tasdiq xatosi] {e}")
             return False  # shubhada bajarmaymiz
