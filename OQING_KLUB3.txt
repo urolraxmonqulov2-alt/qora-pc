@@ -1,0 +1,101 @@
+QORA SHAHZODA - KLUB 3: tezkor devor, ekranni ko'rsatish, boshqarish, yoqish
+==============================================================================
+
+NIMA QO'SHILDI
+1) EKRANLAR DEVORI TEZLASHDI. Eski: 6-8 soniya kechikish. Yangi: mijoz o'zgargan kadrni
+   har 0.5 soniyada yuboradi, server uni panelga shu zahoti uzatadi. Kompyuter ustiga bossangiz
+   (kattalashtirilgan ko'rinish) 0.2 soniyada yangilanadi. Ekran o'zgarmasa, hech narsa yuborilmaydi.
+   Buyruqlar ham endi 2 soniyada emas, darhol yetadi (mijoz serverda "kutib turadi").
+2) EKRANIMNI KO'RSAT. Sizning ekraningiz hamma (yoki tanlangan) kompyuterda to'liq ekranda chiqadi.
+   Shu paytda ularning SICHQONCHASI va KLAVIATURASI o'chadi. Ekranning tepasida doim
+   "Administrator ekranini ko'rsatyapti" belgisi turadi.
+   Panel: "Ekranimni ko'rsat" tugmasi (raqam yozsangiz tanlanganlarga, bo'sh qoldirsangiz hammaga).
+   Ovoz bilan: "ekranimni hammaga ko'rsat"; "ekranimni 3, 5 va 7-kompyuterga ko'rsat";
+   "ko'rsatishni to'xtat".
+   Admin panelida qizil "Siz hozir ekraningizni ko'rsatyapsiz" chizig'i turadi.
+3) DEVORDAN BOSHQARISH. Ekranlar devorida kompyuterni bossangiz, katta oyna ochiladi.
+   "Boshqarish" tugmasini bossangiz, sichqoncha va klaviaturangiz o'sha kompyuterga o'tadi.
+   O'sha kompyuterda tepada qizil "Administrator kompyuteringizni boshqaryapti" belgisi chiqadi
+   (yashirib bo'lmaydi). Oynani yopsangiz yoki 30 soniya jim tursangiz, boshqaruv o'zi to'xtaydi.
+4) O'CHIQ KOMPYUTERNI YOQISH (Wake-on-LAN). Panelda: "Hammasini yoq" va o'chiq kompyuter
+   kartasidagi "Yoq". Ovoz bilan: "hamma kompyuterni yoq", "5-kompyuterni yoq".
+   Eslatma: "och" = qulfni ochish, "yoq" = o'chiq kompyuterni yoqish.
+
+QAYSI FAYLLARNI ALMASHTIRASIZ (admin kompyuterida, JarvisAI papkasiga)
+   club_server.py, club_client.py, club_panel.html, club.py, router.py, brain.py
+   MIJOZ kompyuterlarda ham club_client.py (yoki QoraKlient.exe ni qayta yig'ish) yangilanishi kerak.
+   Eski mijoz yangi server bilan ishlayveradi (faqat tezkor/yangi imkoniyatlarsiz).
+
+SOZLAMALAR (data/club.json, hammasi ixtiyoriy)
+   "remote_control": false       masofadan boshqarishni butunlay o'chiradi (standart: yoqiq)
+   "demo_block_input": false     ekran ko'rsatilganda mijoz sichqoncha/klaviaturasini bloklamaydi
+   "demo_fps": 8                 ko'rsatish tezligi (1-30)
+   "demo_width": 1280            kenglik (piksel)
+   "demo_quality": 55            JPEG sifati (20-90)
+   "wol_targets": ["192.168.1.255"]   yoqish signali yuboriladigan qo'shimcha manzillar
+
+TARMOQ HAQIDA (halol raqamlar)
+   Devor: 20 kompyuter x 2 kadr/s x ~10-15 KB = 0.5-0.6 MB/s. Hech qanday muammo yo'q.
+   Ekranni ko'rsatish har bir kompyuterga alohida oqim yuboradi. Sinovda 20 kompyuterga 8 kadr/s
+   kadr hajmi 44 KB (sun'iy rasm) bo'lganda ~60 Mbit/s chiqdi. Haqiqiy ish stoli odatda
+   60-150 KB/kadr, ya'ni 20 kompyuter uchun taxminan 100-200 Mbit/s.
+   - Admin kompyuteri GIGABIT tarmoqda bo'lsa: 20-40 kompyuter muammosiz.
+   - 100 Mbit bo'lsa: "demo_fps": 4 va "demo_width": 1024 qo'ying.
+   - 30 dan ko'p kompyuterda tezlik o'zi kamayadi; 100+ kompyuterli zal uchun keyingi qadam
+     multicast (bitta oqim hammaga). Buni hozircha qilmadim.
+   Ovoz uzatilmaydi (faqat tasvir).
+
+YOQISH (Wake-on-LAN) TALABLARI
+   - Kompyuter kamida bir marta ulangan bo'lishi kerak (MAC manzilini server o'zi eslab qoladi).
+   - Har bir kompyuterda: BIOS da "Wake on LAN" / "Power on by PCI-E" yoqilgan bo'lishi kerak.
+   - Windows: Qurilmalar boshqaruvi > tarmoq kartasi > Quvvat boshqaruvi > "Ushbu qurilmaga
+     kompyuterni uyg'otishga ruxsat berish" va "Faqat sehrli paket" yoqiladi. Ayniqsa
+     "Tez ishga tushirish" (Fast Startup) ni o'chiring: Boshqaruv paneli > Quvvat > Quvvat tugmalari.
+   - Admin va kompyuterlar BIR tarmoqda (bitta router/svitch) bo'lishi kerak. Simli ulanish zarur
+     (Wi-Fi odatda uyg'ota olmaydi).
+   - "O'chir" tugmasi bilan o'chirilgan kompyuter (shutdown) yoqilishi mumkin; elektr tarmog'idan
+     uzilgan kompyuter yonmaydi.
+
+XAVFSIZLIK VA HALOL QOIDALAR
+   - Boshqarish va ko'rsatish faqat ADMIN TOKENI bilan, faqat ulangan (juftlangan) kompyuterlarga.
+   - Mijozda doim ko'rinadigan belgi bor, uni yashirish rejimi YO'Q. Bu ataylab qilingan.
+   - Kompyuterlar egalari (o'quvchilar, xodimlar) kompyuterlar boshqarilishi mumkinligini bilishi kerak:
+     maktab/ofisda buni qoida sifatida e'lon qiling.
+   - Himoya: ko'rsatish paytida server 8 soniya jim qolsa, mijoz sichqoncha/klaviaturasi o'zi bo'shaydi
+     (o'quvchi kompyuteri qotib qolmasligi uchun). Admin ham har doim "To'xtatish" ni bosa oladi,
+     va 3 soatdan keyin ko'rsatish o'zi to'xtaydi.
+   - Ctrl+Alt+Del va Win+L ni Windows o'zi bloklashga ruxsat bermaydi: o'quvchi ularni bosishi mumkin,
+     lekin tasvir ko'rinishiga ta'sir qilmaydi.
+   - Boshqarish dasturi UAC (administrator so'rovi) oynasiga va administrator huquqi bilan ochilgan
+     oynalarga yozolmaydi (Windows cheklovi).
+
+NIMA SINALDI, NIMA SINALMADI
+   Sinaldi (Linuxda, 20 ta soxta kompyuter va haqiqiy brauzer bilan):
+   - devor: rasm serverga kelgandan panelga yetgunicha o'rtacha 2 ms (p95 ~10 ms);
+     buyruq kechikishi ~2 ms; ko'rsatish 20 ta oqim, 8 kadr/s; boshqarish hodisalari 1-2 ms;
+   - panel: devor yangilanishi, kattalashtirish, boshqarish (sichqoncha, klaviatura, g'ildirak, Esc),
+     ko'rsatish tugmasi va qizil chiziq, "Hammasini yoq" - xatosiz;
+   - mijoz mantig'i (sinov rejimida): ko'rsatish boshlandi/to'xtadi, bloklash yoqildi/o'chdi,
+     boshqarish hodisalari qabul qilindi, tugagach bosilgan tugmalar qo'yib yuborildi;
+   - yoqish: 102 baytli to'g'ri "sehrli paket" yuboriladi (yo'qolmasligi tekshirildi).
+   Sinalmadi (faqat Windows'da sinab bo'ladi, SIZ 1-2 kompyuterda tekshiring):
+   - to'liq ekran oynasi va sichqoncha/klaviatura bloklash (past darajali hook);
+   - SendInput orqali boshqarish (sichqoncha, klaviatura, g'ildirak);
+   - sichqoncha ko'rsatkichining ko'rsatish suratida chizilishi;
+   - ekran olish masshtabi (Windows'da 125-150% kattalashtirilgan ekran): ko'rsatish suratida ekran
+     to'liq ko'rinishini tekshiring;
+   - haqiqiy kompyuterni Wake-on-LAN bilan yoqish.
+
+BIRINCHI SINOV (5 daqiqa)
+   1. Admin kompyuterida va BITTA mijozda yangi fayllar bilan dasturni ishga tushiring.
+   2. Panel > "Ekranlar devori": mijoz ekrani sekundiga 1-2 marta yangilanishi kerak.
+   3. "Ekranimni ko'rsat" > 1 (mijoz raqami). Mijozda sichqoncha qimirlamasligi kerak.
+      "To'xtatish" bosganda hammasi qaytishi kerak. Agar mijoz qotib qolsa: admin dasturini yoping,
+      8 soniyadan keyin mijoz o'zi ozod bo'ladi.
+   4. Devorda mijozni bosing > "Boshqarish": sichqoncha/klaviaturangiz u yerda ishlashi kerak.
+   5. Mijozni "O'chir" bilan o'chiring, keyin "Yoq" bosing.
+   Muammo chiqsa, xatoning rasmini yuboring.
+
+KALITLARNI ALMASHTIRISH ESLATMASI
+   Suhbatda ko'ringan kalitlar: Groq kalitlari, Telegram API_HASH, qora_tg.session va klub tokeni
+   (klient.txt ham). Ularni yangilang.

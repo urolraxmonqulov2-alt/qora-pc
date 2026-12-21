@@ -9,13 +9,15 @@ Istasangiz qo'lda ham yozish mumkin:  SERVER=192.168.1.10:8765   ID=5
 Ishga tushirish:        python club_client.py
 Avto-yuklash:           python club_client.py --install-autostart      (o'chirish: --remove-autostart)
 
-Imkoniyatlari: qulflash/ochish, vaqtli seans, xabar, ekran surati, dastur/oynani yopish, o'chirish, qayta yoqish.
+Imkoniyatlari: admin ekranini ko'rish (translyatsiya), masofadan boshqarish (ochiq belgi bilan), qulflash/ochish, vaqtli seans, xabar, ekran surati, dastur/oynani yopish, o'chirish, qayta yoqish.
 Eslatma: bu to'liq "kiosk" emas: mijoz uchun oddiy (admin bo'lmagan) Windows hisobi tavsiya etiladi."""
+import hashlib
 import io
 import json
 import os
 import queue
 import re
+import struct
 import subprocess
 import sys
 import threading
@@ -28,7 +30,7 @@ import club_web
 
 IS_WIN = sys.platform == "win32"
 DRY = os.environ.get("QORA_CLIENT_DRY") == "1"   # sinov rejimi: hech narsa bajarilmaydi, faqat yoziladi
-POLL_SECONDS = 2.0
+POLL_SECONDS = 2.0                               # eski server (kutib turmaydigan) bilan ishlash uchun
 WARN_AT = (300, 60)                               # seans tugashidan oldin ogohlantirish (soniya)
 BROWSERS = ("chrome", "msedge", "firefox", "opera", "brave", "yandex", "vivaldi")
 
@@ -415,6 +417,18 @@ def start_scan() -> bool:
         return False
 
 
+def _my_mac() -> str:
+    """Zaxira MAC (asosiy usul: admin server ARP jadvalidan oladi). Yoqish (Wake-on-LAN) uchun kerak."""
+    try:
+        import uuid
+        n = uuid.getnode()
+        if (n >> 40) & 1:                                 # tasodifiy (haqiqiy emas) manzil
+            return ""
+        return ":".join(f"{(n >> i) & 0xff:02x}" for i in range(40, -1, -8))
+    except Exception:
+        return ""
+
+
 def screenshot_jpeg(maxw: int = 960, quality: int = 55):
     if DRY:
         return b"\xff\xd8dry\xff\xd9"
@@ -422,7 +436,7 @@ def screenshot_jpeg(maxw: int = 960, quality: int = 55):
         from PIL import ImageGrab
         img = ImageGrab.grab(all_screens=False).convert("RGB")
         if img.width > maxw:
-            img = img.resize((maxw, int(img.height * maxw / img.width)))
+            img = img.resize((maxw, int(img.height * maxw / img.width)), 2)   # BILINEAR: tez
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=quality)
         return buf.getvalue()
@@ -437,6 +451,148 @@ def power(action: str) -> None:
     flag = "/s" if action == "shutdown" else "/r"
     subprocess.run(["shutdown", flag, "/t", "10", "/c", "Administrator buyrug'i bilan"],
                    creationflags=0x08000000)
+
+
+# ---------------------------------------------------------------- sichqoncha/klaviatura: bloklash va yuborish (Windows)
+class InputBlock:
+    """Translyatsiya paytida mijozning SICHQONCHA va KLAVIATURASINI o'chiradi (past darajali hook).
+    Dastur ichidan yuborilgan (injected) hodisalar o'tadi. Ctrl+Alt+Del va Win+L ni Windows o'zi bloklashga qo'ymaydi."""
+
+    def __init__(self):
+        self.thread = None
+        self.tid = 0
+        self.on = False
+
+    def start(self):
+        if self.on:
+            return
+        self.on = True
+        if not IS_WIN or DRY:
+            print("[DRY] input BLOCK on")
+            return
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        if not self.on:
+            return
+        self.on = False
+        if not IS_WIN or DRY:
+            print("[DRY] input BLOCK off")
+            return
+        if self.tid:
+            _u32.PostThreadMessageW(self.tid, 0x0012, 0, 0)     # WM_QUIT: hook bekor bo'ladi
+
+    def _run(self):
+        class KBD(ctypes.Structure):
+            _fields_ = [("vk", wintypes.DWORD), ("scan", wintypes.DWORD), ("flags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+
+        class MSL(ctypes.Structure):
+            _fields_ = [("pt", wintypes.POINT), ("data", wintypes.DWORD), ("flags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+
+        LRESULT = ctypes.c_ssize_t
+        HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+        _u32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+        _u32.SetWindowsHookExW.restype = ctypes.c_void_p
+        _u32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+        _u32.CallNextHookEx.restype = LRESULT
+        _u32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+        _k32.GetModuleHandleW.restype = wintypes.HMODULE
+
+        def kb(n, w, l):
+            if n >= 0 and not (ctypes.cast(l, ctypes.POINTER(KBD)).contents.flags & 0x10):   # LLKHF_INJECTED
+                return 1
+            return _u32.CallNextHookEx(None, n, w, l)
+
+        def ms(n, w, l):
+            if n >= 0 and not (ctypes.cast(l, ctypes.POINTER(MSL)).contents.flags & 0x01):   # LLMHF_INJECTED
+                return 1
+            return _u32.CallNextHookEx(None, n, w, l)
+
+        kb_p, ms_p = HOOKPROC(kb), HOOKPROC(ms)                  # havola saqlanishi shart (aks holda xotiradan o'chadi)
+        mod = _k32.GetModuleHandleW(None)
+        h1 = _u32.SetWindowsHookExW(13, kb_p, mod, 0)
+        h2 = _u32.SetWindowsHookExW(14, ms_p, mod, 0)
+        self.tid = _k32.GetCurrentThreadId()
+        msg = wintypes.MSG()
+        while self.on and _u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            _u32.TranslateMessage(ctypes.byref(msg))
+            _u32.DispatchMessageW(ctypes.byref(msg))
+        for h in (h1, h2):
+            if h:
+                _u32.UnhookWindowsHookEx(h)
+        self.tid = 0
+
+
+class Injector:
+    """Admin paneldan kelgan sichqoncha/klaviatura hodisalarini bajaradi (SendInput). Faqat boshqaruv yoqilganda."""
+    EXT = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5}
+
+    def __init__(self):
+        self.keys = set()
+        self.btns = set()
+        if IS_WIN:
+            class MI(ctypes.Structure):
+                _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("data", wintypes.DWORD),
+                            ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+
+            class KI(ctypes.Structure):
+                _fields_ = [("vk", wintypes.WORD), ("scan", wintypes.WORD), ("flags", wintypes.DWORD),
+                            ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+
+            class HI(ctypes.Structure):
+                _fields_ = [("msg", wintypes.DWORD), ("lo", wintypes.WORD), ("hi", wintypes.WORD)]
+
+            class U(ctypes.Union):
+                _fields_ = [("mi", MI), ("ki", KI), ("hi", HI)]
+
+            class INPUT(ctypes.Structure):
+                _fields_ = [("type", wintypes.DWORD), ("u", U)]
+            self.INPUT, self.MI, self.KI = INPUT, MI, KI
+
+    def _send(self, kind, **kw):
+        if not IS_WIN or DRY:
+            print(f"[DRY] inject {kind} {kw}")
+            return
+        inp = self.INPUT()
+        if kind == "mouse":
+            inp.type = 0
+            inp.u.mi = self.MI(kw.get("dx", 0), kw.get("dy", 0), kw.get("data", 0) & 0xFFFFFFFF, kw["flags"], 0, 0)
+        else:
+            inp.type = 1
+            vk = kw["vk"]
+            fl = (2 if not kw["down"] else 0) | (1 if vk in self.EXT else 0)
+            inp.u.ki = self.KI(vk, _u32.MapVirtualKeyW(vk, 0) & 0xFF, fl, 0, 0)
+        _u32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(inp))
+
+    BTN = {"l": (0x0002, 0x0004), "r": (0x0008, 0x0010), "m": (0x0020, 0x0040)}
+
+    def event(self, e: dict) -> None:
+        t = e.get("t")
+        if "x" in e:
+            self._send("mouse", dx=int(float(e["x"]) * 65535), dy=int(float(e["y"]) * 65535), flags=0x8001)  # MOVE|ABSOLUTE
+        if t in ("d", "u"):
+            b = e.get("b", "l")
+            self._send("mouse", flags=self.BTN[b][0 if t == "d" else 1])
+            (self.btns.add if t == "d" else self.btns.discard)(b)
+        elif t == "w":
+            self._send("mouse", flags=0x0800, data=int(e.get("dy", 0)))
+        elif t == "k":
+            vk, down = int(e.get("vk", 0)), bool(e.get("d"))
+            if 1 <= vk <= 254:
+                self._send("key", vk=vk, down=down)
+                (self.keys.add if down else self.keys.discard)(vk)
+
+    def release_all(self):
+        """Boshqaruv tugaganda bosilgan tugmalar "tiqilib" qolmasin."""
+        for b in list(self.btns):
+            self._send("mouse", flags=self.BTN[b][1])
+        for vk in list(self.keys):
+            self._send("key", vk=vk, down=False)
+        self.btns.clear()
+        self.keys.clear()
 
 
 # ---------------------------------------------------------------- oyna (qulf ekrani, xabarlar)
@@ -458,6 +614,18 @@ class UI(threading.Thread):
     def message(self, text: str, seconds: int = 15):
         self.q.put(("msg", text, seconds))
 
+    demo_jpeg = None            # eng so'nggi kadr (UI oqimi o'zi oladi)
+
+    def demo_begin(self):
+        self.q.put(("demo", True))
+
+    def demo_end(self):
+        self.q.put(("demo", False))
+        self.demo_jpeg = None
+
+    def rc_banner(self, on: bool):
+        self.q.put(("rc", on))
+
     def run(self):
         if DRY:
             while True:
@@ -471,7 +639,7 @@ class UI(threading.Thread):
         root = tk.Tk()
         root.withdraw()
         root.title("QoraKlient")
-        state = {"lock": None, "msgs": []}
+        state = {"lock": None, "msgs": [], "demo": None, "demo_lbl": None, "demo_img": None, "rc": None}
 
         def make_lock():
             w = tk.Toplevel(root)
@@ -503,6 +671,53 @@ class UI(threading.Thread):
             w.bind("<Button-1>", lambda e: w.destroy())
             w.after(max(3, int(seconds)) * 1000, lambda: w.winfo_exists() and w.destroy())
 
+        def make_demo():
+            w = tk.Toplevel(root)
+            w.title("QoraKlient")
+            w.configure(bg="black", cursor="none")
+            w.attributes("-fullscreen", True)
+            w.attributes("-topmost", True)
+            w.overrideredirect(True)
+            w.protocol("WM_DELETE_WINDOW", lambda: None)
+            lbl = tk.Label(w, bg="black", bd=0)
+            lbl.pack(expand=True, fill="both")
+            # doim ko'rinib turadigan belgi: mijoz nima bo'layotganini bilsin
+            tag = tk.Label(w, text="  Administrator ekranini ko'rsatyapti  ", fg="white", bg="#c0392b", font=("Segoe UI", 12, "bold"))
+            tag.place(relx=0.5, y=0, anchor="n")
+            state["demo_lbl"] = lbl
+            return w
+
+        def show_frame(jpg):
+            try:
+                from PIL import Image
+                img = Image.open(io.BytesIO(jpg))
+                sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+                k = min(sw / img.width, sh / img.height)
+                img = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))))
+                try:
+                    from PIL import ImageTk
+                    ph = ImageTk.PhotoImage(img)
+                except Exception:                       # ImageTk yo'q bo'lsa: PNG orqali
+                    import base64
+                    b = io.BytesIO()
+                    img.save(b, "PNG")
+                    ph = tk.PhotoImage(data=base64.b64encode(b.getvalue()))
+                state["demo_img"] = ph                  # havola saqlanadi (aks holda rasm yo'qoladi)
+                state["demo_lbl"].configure(image=ph)
+            except Exception:
+                pass
+
+        def make_rc():
+            w = tk.Toplevel(root)
+            w.overrideredirect(True)
+            w.attributes("-topmost", True)
+            tk.Label(w, text="  Administrator kompyuteringizni boshqaryapti  ", fg="white", bg="#c0392b",
+                     font=("Segoe UI", 13, "bold"), padx=10, pady=4).pack()
+            w.update_idletasks()
+            sw = root.winfo_screenwidth()
+            w.geometry(f"+{(sw - w.winfo_width()) // 2}+0")
+            return w
+
         def tick():
             try:
                 while True:
@@ -514,8 +729,35 @@ class UI(threading.Thread):
                         state["lock"] = None
                     elif op[0] == "msg":
                         show_msg(op[1], op[2])
+                    elif op[0] == "demo":
+                        if op[1] and state["demo"] is None:
+                            state["demo"] = make_demo()
+                        elif not op[1] and state["demo"] is not None:
+                            state["demo"].destroy()
+                            state["demo"], state["demo_lbl"], state["demo_img"] = None, None, None
+                    elif op[0] == "rc":
+                        if op[1] and state["rc"] is None:
+                            state["rc"] = make_rc()
+                        elif not op[1] and state["rc"] is not None:
+                            state["rc"].destroy()
+                            state["rc"] = None
             except queue.Empty:
                 pass
+            if state["demo"] is not None:
+                jpg, self.demo_jpeg = self.demo_jpeg, None
+                if jpg:
+                    show_frame(jpg)
+                try:
+                    state["demo"].attributes("-topmost", True)
+                    state["demo"].lift()
+                except Exception:
+                    pass
+            if state["rc"] is not None:
+                try:
+                    state["rc"].attributes("-topmost", True)
+                    state["rc"].lift()
+                except Exception:
+                    pass
             lk = state["lock"]
             if lk is not None:
                 try:
@@ -524,7 +766,7 @@ class UI(threading.Thread):
                     lk.focus_force()
                 except Exception:
                     pass
-            root.after(300, tick)
+            root.after(40 if state["demo"] is not None else 300, tick)
 
         tick()
         root.mainloop()
@@ -550,7 +792,15 @@ class Client:
         self.session_end = 0.0
         self._warned = set()
         self.wall_s = 0
-        self.wall_w = 420
+        self.wall_w = 320
+        self.wall_ev = threading.Event()
+        self.demo_want = False
+        self.demo_thread = None
+        self.demo_block = True
+        self.blocker = InputBlock()
+        self.rc = False
+        self.injector = Injector()
+        self.lp = False                                   # server "kutib turish" (long-poll) ni qo'llaydimi
         if str(cfg.get("START_LOCKED", "0")) == "1" or self.state.get("start_locked"):
             self.do_lock()
 
@@ -589,28 +839,104 @@ class Client:
             save_state(self.state_file, self.state)
         return True
 
-    def _req(self, path: str, data=None, raw=False):
+    def _req(self, path: str, data=None, raw=False, timeout=8):
         body = data if raw else (json.dumps(data).encode("utf-8") if data is not None else None)
         req = urllib.request.Request(
             self.server + path, data=body, method="POST" if body is not None else "GET",
             headers={"X-Token": self.token, "Content-Type": "image/jpeg" if raw else "application/json"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8") or "{}")
 
     def poll(self):
         status = {"locked": self.locked, "title": "" if self.locked else foreground_title(),
                   "idle": idle_seconds(), "session_end": self.session_end or 0}
-        resp = self._req("/api/poll", {"id": self.id, "host": self.host, "name": self.name, "status": status})
+        resp = self._req("/api/poll", {"id": self.id, "host": self.host, "name": self.name, "status": status,
+                                       "wait": 1, "mac": _my_mac()}, timeout=25)
+        self.lp = bool(resp.get("lp"))
         if resp.get("id") and resp["id"] != self.id:
             self.id = str(resp["id"])
         sl = bool(resp.get("start_locked"))
         if sl != bool(self.state.get("start_locked")):
             self.state["start_locked"] = sl
             save_state(self.state_file, self.state)
-        self.wall_s = float(resp.get("wall") or 0)
-        self.wall_w = int(resp.get("wall_w") or 420)
+        ws = float(resp.get("wall") or 0)
+        if ws and not self.wall_s:
+            self.wall_ev.set()
+        self.wall_s = ws
+        self.wall_w = int(resp.get("wall_w") or 320)
+        self.demo_block = bool(resp.get("demo_block", 1))
+        self._sync_demo(bool(resp.get("demo")))
+        self._sync_rc(bool(resp.get("rc")), resp.get("rcev") or [])
         self.fails = 0
         return resp.get("cmds", [])
+
+    # --- admin ekranini ko'rsatish (translyatsiya)
+    def _sync_demo(self, on: bool) -> None:
+        if on and not self.demo_want:
+            self.demo_want = True
+            self.demo_thread = threading.Thread(target=self._demo_loop, daemon=True)
+            self.demo_thread.start()
+        elif not on and self.demo_want:
+            self.demo_want = False
+            self.blocker.stop()                           # darhol qo'yib yuboriladi
+            self.ui.demo_end()
+
+    def _demo_loop(self) -> None:
+        shown = False
+        last_ok = time.time()
+        while self.demo_want:
+            try:
+                req = urllib.request.Request(self.server + f"/api/demo?id={self.id}", headers={"X-Token": self.token})
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    while self.demo_want:
+                        head = resp.read(4)
+                        if len(head) < 4:
+                            break
+                        n = struct.unpack(">I", head)[0]
+                        if n == 0xFFFFFFFF:
+                            break
+                        last_ok = time.time()
+                        if not shown:                      # birinchi javob kelgandan keyingina ekran yopiladi
+                            shown = True
+                            self.ui.demo_begin()
+                            if self.demo_block:
+                                self.blocker.start()
+                        if n == 0:
+                            continue
+                        buf = b""
+                        while len(buf) < n:
+                            part = resp.read(n - len(buf))
+                            if not part:
+                                raise OSError("oqim uzildi")
+                            buf += part
+                        self.ui.demo_jpeg = buf
+            except Exception:
+                pass
+            # Xavfsizlik: server 8 soniya jim bo'lsa, o'quvchi kompyuteri qulflanib qolmasin
+            if shown and time.time() - last_ok > 8:
+                self.blocker.stop()
+                self.ui.demo_end()
+                shown = False
+            if self.demo_want:
+                time.sleep(1.0)
+        self.blocker.stop()
+        self.ui.demo_end()
+
+    # --- masofadan boshqarish (admin sichqoncha/klaviatura)
+    def _sync_rc(self, on: bool, events) -> None:
+        if on and not self.rc:
+            self.rc = True
+            self.ui.rc_banner(True)
+        elif not on and self.rc:
+            self.rc = False
+            self.injector.release_all()
+            self.ui.rc_banner(False)
+        if self.rc:
+            for e in events:
+                try:
+                    self.injector.event(e)
+                except Exception as ex:
+                    print(f"[Mijoz] boshqaruv xatosi: {ex}")
 
     # --- harakatlar
     def do_lock(self):
@@ -687,21 +1013,42 @@ class Client:
                 self.ui.message(f"Vaqt tugayapti: {int(left // 60) or 1} daqiqa qoldi.", 10)
 
     def _wall_loop(self):
-        """Admin panelida 'Ekranlar devori' ochiq bo'lsa, kichik ekran suratini yuborib turadi."""
+        """Devor ochiq bo'lsa, ekranning kichik suratini yuboradi. O'zgarmagan kadr yuborilmaydi (tarmoq tejaladi)."""
+        last_hash, last_sent = None, 0.0
         while True:
-            time.sleep(max(.5, self.wall_s) if self.wall_s else 1.0)
             if not self.wall_s or not self.token or not self.server:
+                self.wall_ev.wait(1.0)
+                self.wall_ev.clear()
+                last_hash = None
                 continue
+            t0 = time.time()
             try:
-                jpg = screenshot_jpeg(self.wall_w, 45 if self.wall_w <= 500 else 55)
+                jpg = screenshot_jpeg(self.wall_w, 40 if self.wall_w <= 500 else 55)
                 if jpg:
-                    self._req(f"/api/thumb?id={self.id}", jpg, raw=True)
+                    h = hashlib.md5(jpg).digest()
+                    if h != last_hash:
+                        self._req(f"/api/thumb?id={self.id}", jpg, raw=True)
+                        last_hash, last_sent = h, time.time()
+                    elif time.time() - last_sent > 4:      # o'zgarmadi, lekin "tirikman" deb bildiramiz
+                        self._req(f"/api/thumb?id={self.id}&same=1", b"", raw=True)
+                        last_sent = time.time()
             except Exception:
                 pass
+            time.sleep(max(0.02, self.wall_s - (time.time() - t0)))
+
+    def _ticker(self):
+        """Seans vaqtini har soniya tekshiradi (asosiy tsikl endi kutib turadi, shuning uchun alohida)."""
+        while True:
+            try:
+                self.tick_session()
+            except Exception:
+                pass
+            time.sleep(1.0)
 
     def run(self):
         print(f"[Mijoz] {self.host}, server: {self.server or 'qidirilmoqda...'}")
         threading.Thread(target=self._wall_loop, daemon=True).start()
+        threading.Thread(target=self._ticker, daemon=True).start()
         last_log = 0.0
         while True:
             try:
@@ -729,8 +1076,7 @@ class Client:
                     last_log = time.time()
             except Exception as e:  # bitta buyruq xatosi dasturni to'xtatmasin
                 print(f"[Mijoz] xato: {type(e).__name__}: {e}")
-            self.tick_session()
-            time.sleep(POLL_SECONDS)
+            time.sleep(0.05 if self.lp and self.fails == 0 else POLL_SECONDS)
 
 
 # ---------------------------------------------------------------- avto-yuklash

@@ -17,3 +17,15 @@ klient.txt
 holat.json
 ffmpeg.exe
 ffprobe.exe
+
+tools/img3d/
+
+*.zip
+
+*.zip
+
+KAFE/
+
+KAFE/
+*.zip
+tools/img3d/

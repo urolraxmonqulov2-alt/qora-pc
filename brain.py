@@ -391,6 +391,20 @@ def run_tool(name: str, args: dict) -> str:
             return tools_agent.focus_window(args["name"])
         if name == "window_action":
             return tools_agent.window_action(args["action"])
+        if name.startswith("holo_"):
+            print(f"[Gologramma] buyruq: {name} {args}")
+        if name == "holo_open":
+            import tools_holo
+            return tools_holo.show(args.get("model"), bool(args.get("projector")), bool(args.get("pyramid")))
+        if name == "holo_image":
+            import tools_holo
+            return tools_holo.show_image_query(args.get("query", ""))
+        if name == "holo_close":
+            import tools_holo
+            return tools_holo.close()
+        if name == "holo_cmd":
+            import tools_holo
+            return tools_holo.command(args.get("cmd", ""), args.get("value"))
         if name == "club_status":
             import club
             return club.status()
@@ -480,6 +494,15 @@ def run_tool(name: str, args: dict) -> str:
             if name == "club_pack":
                 return club.pack_make()
             return club.settings_export()
+        if name == "club_demo":
+            import club
+            return club.demo_start(args.get("targets", "all"))
+        if name == "club_demo_stop":
+            import club
+            return club.demo_stop()
+        if name == "club_wake":
+            import club
+            return club.wake(args.get("targets", "all"))
         if name == "club_pair":
             import club
             return club.pair_open() if args["on"] else club.pair_close()

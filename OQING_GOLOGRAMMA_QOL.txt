@@ -1,0 +1,115 @@
+QORA SHAHZODA - QO'L BILAN BOSHQARILADIGAN GOLOGRAMMA
+=====================================================
+
+O'RNATISH
+1) Zip ichidagi hamma narsani JarvisAI papkasiga ustidan nusxalang (almashtirishga rozi bo'ling):
+     tools_holo.py            - yangi
+     router.py, brain.py, nlu.py, webui.py - yangilangan (gologramma buyruqlari va rasm tashlash qo'shildi)
+     assets\holo\             - yangi papka (sahifa, 3D va qo'l kuzatuvi kutubxonalari, ~25 MB, internet kerak emas)
+     .github\workflows\build-exe.yml - exe yig'ish uchun (tools_holo qo'shildi)
+2) Qora Shahzodani qayta ishga tushiring.
+   Qo'shimcha kutubxona o'rnatish SHART EMAS (Edge yoki Chrome yetarli).
+
+TEZ SINASH (Qora Shahzodasiz)
+   python tools_holo.py              yoki      python tools_holo.py mashina
+
+OVOZ / YOZUV BUYRUQLARI
+   gologrammani och | gologramma och, samolyotni | qo'l bilan boshqariladigan gologramma
+   gologrammani yop | kamerani o'chir
+   Oyna ochiq paytida (Qora shahzoda demasdan ham bo'ladi):
+   keyingisi / oldingisi | mashinani ko'rsat | yer sharini qo'y | atomni ko'rsat | dnk | kristall | samolyot
+   kattalashtir | kichiklashtir | aylantir | aylanishni to'xtat | boshiga qaytar | kamerani yashir
+
+QO'L HARAKATLARI (kamera oldida, qo'l yaxshi yoritilgan bo'lsin)
+   CHIMDISH   bosh va ko'rsatkich barmoqni tegizing (qolgan barmoqlar ochiq)  -> buyum qo'lingizga ergashib AYLANADI.
+              Qo'yib yuborsangiz, inersiya bilan biroz aylanib to'xtaydi.
+   MUSHT      qo'lni musht qiling va suring                                  -> buyum SURILADI.
+   IKKI QO'L  ikkalasi chimdish yoki ikkalasi musht holatida:
+              qo'llarni uzoqlashtirish/yaqinlashtirish = KATTALASHTIRISH/KICHIKLASHTIRISH,
+              qo'llarni soat strelkasi bo'yicha burish = buyumni BURISH.
+   OCHIQ QO'L ochiq kaftni tez yon tomonga siltang -> KEYINGI (o'ngga) yoki OLDINGI (chapga) buyum.
+              Xalaqit bersa, "Svayp" tugmasi bilan o'chiring.
+   Sichqoncha ham ishlaydi: surish = aylantirish, o'ng tugma yoki Shift+surish = ko'chirish, g'ildirak = kattalashtirish.
+   Klaviatura: strelkalar = buyum almashtirish, R = tiklash, S = aylanish, C = kamera ko'rinishi, F = to'liq ekran.
+
+RASMNI GOLOGRAMMAGA AYLANTIRISH
+   Bir rasm (masalan mashina surati) gologramma bo'lib chiqadi: fon kesiladi, buyum relyef va yorqin zarrachalar
+   bilan ko'rinadi, yuqoridagi qo'l harakatlari bilan aylantirasiz, surasiz, kattalashtirasiz.
+   Rasmni berishning 4 yo'li:
+   1) Rasmni gologramma oynasiga tashlang (yoki "Rasm tanlash" tugmasi).
+   2) Gologramma oynasi ochiq paytida rasmni Qora Shahzodaning asosiy oynasiga tashlang: u darrov gologrammaga aylanadi.
+   3) Rasmni asosiy oynaga tashlab, keyin ayting: "bu rasmni gologramma qil" (oxirgi tashlangan rasm olinadi).
+   4) Rasm ish stolida tursa, nomini ayting: "ishchi stoldagi mashina rasmini gologramma qil".
+   Eng yaxshi natija: bir tekis fonli rasm (oq, kulrang, studiya foni) yoki shaffof fonli PNG. Fon murakkab bo'lsa,
+   rasm kesilmaydi, faqat chetlari so'nadi.
+
+PROYEKTOR VA PIRAMIDA REJIMI
+   Proyektor oddiy holda tasvirni DEVORGA yoki ekranga tushiradi, havoda emas. Havoda "suzib turgandek" ko'rinishi
+   uchun shaffof piramida (Pepper's ghost) kerak: u 4 yoqli, 45 gradus qiyalikda, yuqori uchi pastga qaragan
+   holda proyektor ekrani (planshet/monitor) ustiga qo'yiladi. Xona qorong'i bo'lsa, effekt kuchli bo'ladi.
+   Ulash:
+   1) Proyektorni ulang, Win+P bosing va "Kengaytirish" (Extend) ni tanlang.
+   2) Ayting: "gologrammani proyektorga chiqar". Oyna ikkinchi ekranda to'liq ekran ochiladi.
+      (Ikkinchi ekran topilmasa, joriy ekranda ochiladi: F tugmasi bilan to'liq ekran qiling.)
+   Piramida rejimi:
+   - "piramida rejimini yoq" / "piramida rejimini o'chir". Birdan ochish: "gologramma piramida rejimida och, mashinani".
+   - Buyum 4 marta chiziladi (xoch shaklida), har birining tepasi markazga qaragan. Markazdagi bo'sh kvadrat -
+     piramida asosi turadigan joy.
+   - Sozlash: [ ] = markaz oralig'i (piramida asosiga moslang), - va = = ko'rinish o'lchami,
+     G = yo'riqnoma kvadrati (asosni to'g'ri joylash uchun).
+   - Tugmalar: P = piramida, J = proyektor rejimi. Proyektor rejimida tugmalar paneli sichqoncha qimirlaganda ko'rinadi.
+   - Kamera ko'rinishi proyektor rejimida kichik qoladi; qo'l bilan boshqarish avvalgidek ishlaydi.
+
+RASMDAN HAQIQIY 3D BUYUM (TO'LIQ GOLOGRAMMA)
+   Oddiy rejimda rasm faqat bir tomonlama relyef bo'ladi (orqasi bo'sh). To'liq buyum kerak bo'lsa, sun'iy intellekt
+   modeli (TripoSR) rasmdan 3D buyum yasaydi: aylantirsangiz orqa tomoni ham bor. Hammasi kompyuteringizda, internetsiz ishlaydi.
+   TEZ USUL (internet orqali, kompyuter kuchi kerak emas): .env fayliga yozing
+        TRIPO_API_KEY=tsk_...        (kalit: developers.tripo3d.com/en/keys)
+     yoki  FAL_KEY=...               (kalit: fal.ai/dashboard/keys, Google/GitHub bilan kirish mumkin; ~$0.07 bir model)
+     Qora Shahzodani qayta ishga tushiring. Rasm tashlasangiz, taxminan 1 daqiqada 3D tayyor. Ikkalasi bo'lsa, Tripo ishlatiladi.
+     Rasm shu xizmatga yuboriladi; xizmatlar kredit/to'lov bilan ishlaydi, hisobingizdagi qoldiqni o'zingiz tekshiring.
+     Kalit .env da turadi, GitHub'ga chiqarmang (.gitignore da .env bo'lsin).
+   OFLAYN USUL (internetsiz, bepul, lekin sekinroq va og'ir):
+   BIR MARTA O'RNATISH:
+   1) 3D_ORNATISH.bat ni ikki marta bosing (yoki terminalda:  python tools_img3d.py --setup).
+   2) Internet, ~6 GB bo'sh joy va 10-30 daqiqa kerak. Hammasi tools\img3d papkasiga tushadi (asosiy Python'ingizga tegmaydi).
+      Papkani o'chirsangiz, hammasi o'chadi.  .gitignore ga  tools/img3d/  qatorini qo'shing.
+   ISHLATISH (o'zgarmaydi):
+   - Rasmni gologramma oynasiga yoki asosiy oynaga tashlang, yoki ayting: "rasmni gologramma qil".
+   - Darrov relyef ko'rinadi, pastda "3D model yasalmoqda..." yozuvi va vaqt chiqadi.
+   - Tayyor bo'lgach buyum o'zi to'liq 3D modelga almashadi. U tugmalar qatoriga ham qo'shiladi va saqlanadi
+     (assets\holo\models papkasida, nomi ..._3d.glb). Xuddi shu rasm keyingi safar bir zumda ochiladi.
+   VAQT: NVIDIA video karta bilan 10-30 soniya, kartasiz (faqat protsessor) 1-4 daqiqa. Bu vaqtda gologramma ishlashda davom etadi.
+   ENG YAXSHI NATIJA: bitta buyum, aniq ko'rinadigan, yon yoki biroz yuqoridan olingan rasm. Fon sodda bo'lsa yaxshi.
+   Mashina, mebel, o'yinchoq, mahsulot kabi buyumlar yaxshi chiqadi. Odamlar, shaffof va yaltiroq narsalar, murakkab fon yomonroq.
+   Rasmning ko'rinmaydigan tomonlarini model "taxmin qiladi", shuning uchun orqa tomon aniq nusxa emas.
+
+EXE UCHUN VA KUCHLI KOMPYUTERLAR
+   - Oflayn 3D uchun: RAM kamida 12 GB (16 GB tavsiya). NVIDIA kartada 6 GB+ video xotira bo'lsa, 10-30 soniya;
+     bo'lmasa protsessorda 1-4 daqiqa. Dastur kompyuter kuchini o'zi tekshiradi: kuchsiz kompyuterda 3D ni boshlamaydi
+     (tizim qotib qolmasligi uchun) va sababini yozadi. Tekshirish:  python tools_img3d.py --hw
+   - exe ichida 3D modeli YO'Q (6 GB). exe papkasida 3D_ORNATISH.bat bor: uni kuchli kompyuterda bir marta ishga tushiring
+     (kompyuterda Python 3.12 o'rnatilgan bo'lishi kerak). Hammasi exe yonidagi tools\\img3d papkasiga tushadi.
+   - Python o'rnatmaslik uchun: .env ga TRIPO_API_KEY=... yozing (internet xizmati).
+   - Kuchsiz kompyuterda 3D o'rnatilmaydi; relyef gologramma hamma joyda ishlayveradi.
+
+BUYUMLAR
+   Mashina, Samolyot, Yer shari (oy bilan), Atom, DNK, Kristall.
+   Yer shari HAQIQIY: Natural Earth ma'lumotlaridan qit'alar, qirg'oq va davlat chegaralari, nuqtali quruqlik, atmosfera.
+   HAQIQIY MASHINA / SAMOLYOT: o'rnatilgan mashina oddiy shakl. Haqiqiy ko'rinish uchun tayyor .glb model kerak:
+   uni assets\\holo\\models papkasiga  mashina.glb  (samolyot uchun samolyot.glb) nomi bilan tashlang. Dastur uni
+   gologramma qilib ko'rsatadi (ko'rinmaydigan ichki qismlari yashirinadi). Modelni Sketchfab, Poly Pizza yoki Quaternius'dan
+   olishingiz mumkin; litsenziyani (CC0 / CC-BY) tekshiring. Batafsil: assets\\holo\\models\\README.txt
+   O'zingizning .glb modelingizni assets\holo\models papkasiga tashlasangiz, u ham tugma bo'lib chiqadi.
+
+KAMERA VA MAXFIYLIK
+   - Tasvir faqat shu oynada, kompyuteringizning ichida qayta ishlanadi, hech qayerga yuborilmaydi va saqlanmaydi.
+   - Gologramma o'zining alohida brauzer profilida ochiladi va kamera ruxsati faqat shu mahalliy sahifaga
+     avtomatik beriladi. Oyna yopilsa, kamera o'chadi.
+   - Kamera boshqa dastur (Zoom, Teams) tomonidan band bo'lsa, oyna sichqoncha rejimida ishlaydi.
+
+MUAMMO BO'LSA
+   - "Kamera ochilmadi": Windows sozlamalari > Maxfiylik > Kamera da kamerani yoqing, boshqa dasturlarni yoping.
+   - Qo'l topilmasa: yorug'roq joyga o'ting, qo'lni kameradan 40-80 sm uzoqlikda ushlang.
+   - Sekin ishlasa: kompyuterning video kartasi bo'lmasa kamroq effekt ishlaydi; "Kamera" tugmasi bilan
+     kichik ko'rinishni yashirish ozgina yengillashtiradi.

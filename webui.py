@@ -278,10 +278,16 @@ class Handler(BaseHTTPRequestHandler):
         else:
             import tools_photo
             tools_photo.set_last(path)
+            try:  # gologramma oynasi ochiq bo'lsa, tashlangan rasm darrov gologrammaga aylanadi
+                import tools_holo
+                if tools_holo.active():
+                    tools_holo.show_image(path)
+            except Exception as _e:
+                print("[Gologramma]", _e)
             broadcast({"t": "msg", "role": "user", "text": f"[rasm] {os.path.basename(path)}"})
             broadcast({"t": "msg", "role": "bot", "text": "Rasmni qabul qildim. Endi ayting yoki yozing: rasmni yaxshila, "
                        "fonni olib tashla, fonni oq qil, ramka qo'y, rasmga yozuv qo'y: ... "
-                       "(bir nechta rasm tashlasangiz: kollaj qil)."})
+                       "(bir nechta rasm tashlasangiz: kollaj qil). Gologramma qilish uchun: rasmni gologramma qil."})
         self._send(200, b"{}", "application/json")
 
     def _upload_music(self, name, ext):

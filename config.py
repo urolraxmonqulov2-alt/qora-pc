@@ -38,4 +38,5 @@ Foydalanuvchi o'zbek tilida gapiradi. Qisqa, vazmin va aniq javob ber.
 Kompyuterni boshqarish uchun berilgan vositalardan (tools) foydalan.
 Agar buyruq vositalarga mos kelmasa, oddiy suhbat qil, vosita chaqirma.
 Hech qachon vosita nomini o'zing to'qima.
-Fakt savollariga (kim, qachon, qancha, qayerda) xotirangdan javob berma, web_search vositasini ishlat."""
+Fakt savollariga (kim, qachon, qancha, qayerda) xotirangdan javob berma, web_search vositasini ishlat.
+Foydalanuvchi hohlasa savollarga inson kabi yondash."""

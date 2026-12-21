@@ -1,0 +1,60 @@
+QORA SHAHZODA - QO'L BILAN BOSHQARILADIGAN GOLOGRAMMA
+=====================================================
+
+O'RNATISH
+1) Zip ichidagi hamma narsani JarvisAI papkasiga ustidan nusxalang (almashtirishga rozi bo'ling):
+     tools_holo.py            - yangi
+     router.py, brain.py, nlu.py, webui.py - yangilangan (gologramma buyruqlari va rasm tashlash qo'shildi)
+     assets\holo\             - yangi papka (sahifa, 3D va qo'l kuzatuvi kutubxonalari, ~25 MB, internet kerak emas)
+     .github\workflows\build-exe.yml - exe yig'ish uchun (tools_holo qo'shildi)
+2) Qora Shahzodani qayta ishga tushiring.
+   Qo'shimcha kutubxona o'rnatish SHART EMAS (Edge yoki Chrome yetarli).
+
+TEZ SINASH (Qora Shahzodasiz)
+   python tools_holo.py              yoki      python tools_holo.py mashina
+
+OVOZ / YOZUV BUYRUQLARI
+   gologrammani och | gologramma och, samolyotni | qo'l bilan boshqariladigan gologramma
+   gologrammani yop | kamerani o'chir
+   Oyna ochiq paytida (Qora shahzoda demasdan ham bo'ladi):
+   keyingisi / oldingisi | mashinani ko'rsat | yer sharini qo'y | atomni ko'rsat | dnk | kristall | samolyot
+   kattalashtir | kichiklashtir | aylantir | aylanishni to'xtat | boshiga qaytar | kamerani yashir
+
+QO'L HARAKATLARI (kamera oldida, qo'l yaxshi yoritilgan bo'lsin)
+   CHIMDISH   bosh va ko'rsatkich barmoqni tegizing (qolgan barmoqlar ochiq)  -> buyum qo'lingizga ergashib AYLANADI.
+              Qo'yib yuborsangiz, inersiya bilan biroz aylanib to'xtaydi.
+   MUSHT      qo'lni musht qiling va suring                                  -> buyum SURILADI.
+   IKKI QO'L  ikkalasi chimdish yoki ikkalasi musht holatida:
+              qo'llarni uzoqlashtirish/yaqinlashtirish = KATTALASHTIRISH/KICHIKLASHTIRISH,
+              qo'llarni soat strelkasi bo'yicha burish = buyumni BURISH.
+   OCHIQ QO'L ochiq kaftni tez yon tomonga siltang -> KEYINGI (o'ngga) yoki OLDINGI (chapga) buyum.
+              Xalaqit bersa, "Svayp" tugmasi bilan o'chiring.
+   Sichqoncha ham ishlaydi: surish = aylantirish, o'ng tugma yoki Shift+surish = ko'chirish, g'ildirak = kattalashtirish.
+   Klaviatura: strelkalar = buyum almashtirish, R = tiklash, S = aylanish, C = kamera ko'rinishi, F = to'liq ekran.
+
+RASMNI GOLOGRAMMAGA AYLANTIRISH
+   Bir rasm (masalan mashina surati) gologramma bo'lib chiqadi: fon kesiladi, buyum relyef va yorqin zarrachalar
+   bilan ko'rinadi, yuqoridagi qo'l harakatlari bilan aylantirasiz, surasiz, kattalashtirasiz.
+   Rasmni berishning 4 yo'li:
+   1) Rasmni gologramma oynasiga tashlang (yoki "Rasm tanlash" tugmasi).
+   2) Gologramma oynasi ochiq paytida rasmni Qora Shahzodaning asosiy oynasiga tashlang: u darrov gologrammaga aylanadi.
+   3) Rasmni asosiy oynaga tashlab, keyin ayting: "bu rasmni gologramma qil" (oxirgi tashlangan rasm olinadi).
+   4) Rasm ish stolida tursa, nomini ayting: "ishchi stoldagi mashina rasmini gologramma qil".
+   Eng yaxshi natija: bir tekis fonli rasm (oq, kulrang, studiya foni) yoki shaffof fonli PNG. Fon murakkab bo'lsa,
+   rasm kesilmaydi, faqat chetlari so'nadi.
+
+BUYUMLAR
+   Mashina, Samolyot, Yer shari (oy bilan), Atom, DNK, Kristall.
+   O'zingizning .glb modelingizni assets\holo\models papkasiga tashlasangiz, u ham tugma bo'lib chiqadi.
+
+KAMERA VA MAXFIYLIK
+   - Tasvir faqat shu oynada, kompyuteringizning ichida qayta ishlanadi, hech qayerga yuborilmaydi va saqlanmaydi.
+   - Gologramma o'zining alohida brauzer profilida ochiladi va kamera ruxsati faqat shu mahalliy sahifaga
+     avtomatik beriladi. Oyna yopilsa, kamera o'chadi.
+   - Kamera boshqa dastur (Zoom, Teams) tomonidan band bo'lsa, oyna sichqoncha rejimida ishlaydi.
+
+MUAMMO BO'LSA
+   - "Kamera ochilmadi": Windows sozlamalari > Maxfiylik > Kamera da kamerani yoqing, boshqa dasturlarni yoping.
+   - Qo'l topilmasa: yorug'roq joyga o'ting, qo'lni kameradan 40-80 sm uzoqlikda ushlang.
+   - Sekin ishlasa: kompyuterning video kartasi bo'lmasa kamroq effekt ishlaydi; "Kamera" tugmasi bilan
+     kichik ko'rinishni yashirish ozgina yengillashtiradi.

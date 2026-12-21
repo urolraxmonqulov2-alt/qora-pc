@@ -782,6 +782,20 @@ def _route_club(tokens, text):
     plural = any(x.startswith("kompyuterlar") for x in tokens)
     single = any(x.startswith("kompyuter") or x.startswith("pk") or x.startswith("mijoz") for x in tokens)
     targets = club.parse_targets(t)
+    # --- admin ekranini ko'rsatish / to'xtatish
+    mine = any(x.startswith(("ekranim", "ekranimni", "ekranimdagi")) for x in tokens)
+    if _any(tokens, ("translyatsiya", "translyatsiyani", "ko'rsatishni", "korsatishni")) or (mine and _any(tokens, ("to'xtat", "toxtat", "tugat", "bekor", "yop"))):
+        if _any(tokens, ("to'xtat", "toxtat", "to'xtating", "tugat", "tugating", "bekor", "yop", "o'chir", "ochir")):
+            return "club_demo_stop", {}
+    if mine and _any(tokens, ("ko'rsat", "korsat", "ko'rsating", "korsating", "chiqar", "uzat")):
+        tg = club.parse_targets(t)
+        return "club_demo", {"targets": tg if tg else "all"}
+    # --- o'chiq kompyuterni yoqish (Wake-on-LAN)
+    if _any(tokens, ("yoq", "yoqing", "yoqib", "yoqsin", "uyg'ot", "uygot", "uyg'oting")) and \
+            not _any(tokens, ("qayta", "qulf", "qulfni", "restart", "perezagruz", "ruxsat", "ekran", "ekranni")) and \
+            any(x.startswith(("kompyuter", "pk", "mijoz", "klub")) for x in tokens):
+        tg = club.parse_targets(t)
+        return "club_wake", {"targets": tg if tg else "all"}
     if _any(tokens, ("raqamini", "raqamlarini", "raqam", "raqamlar")) and (has_club or plural or single):
         nums = re.findall(r"\b(\d{1,3})\b", t)
         if len(nums) >= 2 and _any(tokens, ("qil", "qilib", "o'zgartir", "ozgartir", "ber", "qo'y", "qoy")):
@@ -1062,6 +1076,107 @@ def _route_photo(text: str):
     return None
 
 
+# ---------------------------------------------------------------- gologramma (kamera + qo'l bilan boshqarish)
+HOLO_RE = re.compile(r"\b[gkxh][oau]l[oau]gr[ao]m")  # gologramma, galagramma, golagramma, xologramma...
+HOLO_CLOSE = ("yop", "yoping", "o'chir", "ochir", "tugat", "to'xtat", "toxtat", "yashir")
+HOLO_OPEN = ("och", "oching", "yoq", "ishga", "boshla", "chiqar", "ko'rsat", "korsat", "yarat", "kerak", "ko'ray",
+             "koray", "tayyorla", "ber", "qil")
+HOLO_SHOW = ("ko'rsat", "korsat", "qo'y", "qoy", "och", "oching", "chiqar", "ber", "almashtir", "o'zgartir",
+             "ozgartir", "yarat", "ko'ray", "koray")
+
+
+HOLO_DROP = ("ishchi", "stol", "rasm", "surat", "foto", "kartin", "gologr", "xologr", "hologr", "golagr", "aylantir",
+             "yasa", "qil", "och", "ko'rsat", "korsat", "chiqar", "oxirgi", "mening", "menga", "tashla", "ber", "yoq", "bo'l", "bol")
+HOLO_DROP_EXACT = {"bu", "shu", "men", "va", "ni", "ga", "uchun", "bilan", "ham", "endi"}
+
+
+def _holo_image_name(tokens):
+    """'ishchi stoldagi mashina rasmini gologramma qil' -> 'mashina'; nom aytilmasa bo'sh (oxirgi rasm)."""
+    out = []
+    for t in tokens:
+        if t in HOLO_DROP_EXACT or t.startswith(HOLO_DROP) or HOLO_RE.search(t):
+            continue
+        for suf in ("ning", "dagi", "ni", "ga", "da", "dan"):
+            if t.endswith(suf) and len(t) > len(suf) + 2:
+                t = t[: -len(suf)]
+                break
+        out.append(t)
+    return " ".join(out)
+
+
+def _route_holo(tokens, text):
+    import tools_holo
+    low = text.lower().replace("\u2019", "'").replace("`", "'")
+    has = bool(HOLO_RE.search(low))
+    live = tools_holo.active()
+    pyr = _any(tokens, ("piramid", "pyramid"))
+    pro = _any(tokens, ("proyek", "proek", "projek", "proyok"))
+    if not has and not live and not pyr:
+        return None
+    model = tools_holo.find_model(low)
+    close_w = _any(tokens, HOLO_CLOSE)
+
+    def opts():
+        o = {}
+        if model:
+            o["model"] = model
+        if pro:
+            o["projector"] = True
+        if pyr:
+            o["pyramid"] = True
+        return o
+
+    if pyr and not has:                       # "piramida rejimini yoq / o'chir"
+        off = close_w or _any(tokens, ("bekor", "qaytar"))
+        if live:
+            if pro and not off:
+                return "holo_open", opts()
+            return "holo_cmd", {"cmd": "pyramid_off" if off else "pyramid_on"}
+        if off:
+            return None
+        if _any(tokens, HOLO_OPEN) or len(tokens) <= 3:
+            return "holo_open", opts()
+        return None
+    if has:
+        if close_w:
+            return "holo_close", {}
+        if _any(tokens, ("haqida", "nima", "nega", "nimaga", "qanday", "qanaqa", "kim", "nimani")):
+            return None  # bu savol, buyruq emas
+        if _any(tokens, ("rasm", "surat", "foto", "kartin")):
+            return "holo_image", {"query": _holo_image_name(tokens)}
+        if _any(tokens, HOLO_OPEN + ("o'tkaz", "utkaz", "tashla")) or pro or len(tokens) <= 4:
+            return "holo_open", opts()
+        return None
+    # gologramma oynasi ochiq: qisqa buyruqlar ("keyingisi", "kattalashtir", "samolyotni ko'rsat"...)
+    if pro:
+        if close_w:
+            return "holo_cmd", {"cmd": "projector_off"}
+        return "holo_open", opts()
+    if _any(tokens, ("kamera",)):
+        if _any(tokens, ("yashir",)):
+            return "holo_cmd", {"cmd": "camera_off"}
+        if close_w:
+            return "holo_close", {}
+        if _any(tokens, ("ko'rsat", "korsat", "och", "oching", "yoq")):
+            return "holo_cmd", {"cmd": "camera_on"}
+    if _any(tokens, ("keyingi", "navbatdagi", "keyingisi", "boshqasi")):
+        return "holo_cmd", {"cmd": "next"}
+    if _any(tokens, ("oldingi", "avvalgi", "oldingisi", "avvalgisi")):
+        return "holo_cmd", {"cmd": "prev"}
+    if _any(tokens, ("kattalashtir", "kattaroq", "kattalash", "kattaytir", "kengaytir")):
+        return "holo_cmd", {"cmd": "bigger"}
+    if _any(tokens, ("kichiklashtir", "kichraytir", "kichikroq", "kichiklash")):
+        return "holo_cmd", {"cmd": "smaller"}
+    if _any(tokens, ("tikla", "asl")) or (_any(tokens, ("qaytar",)) and _any(tokens, ("boshiga", "asl"))):
+        return "holo_cmd", {"cmd": "reset"}
+    if _any(tokens, ("aylan", "aylantir")):
+        off = _any(tokens, ("to'xta", "toxta", "tuxta", "bas", "to'xtat", "toxtat"))
+        return "holo_cmd", {"cmd": "spin_off" if off else "spin_on"}
+    if model and _any(tokens, HOLO_SHOW):
+        return "holo_cmd", {"cmd": "model", "value": model}
+    return None
+
+
 def route(text: str):
     tokens = _clean_tokens(text)
     if not tokens:
@@ -1070,6 +1185,10 @@ def route(text: str):
     chess_hit = _route_chess(tokens, text)
     if chess_hit:
         return chess_hit
+
+    holo_hit = _route_holo(tokens, text)
+    if holo_hit:
+        return holo_hit
 
     br = _route_brief_reply(text)
     if br:

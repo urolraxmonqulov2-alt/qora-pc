@@ -46,7 +46,15 @@
   .row input{flex:1;min-width:180px;margin:0}
   select{background:#0f1a29;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:7px;font:inherit}
   .warn{color:#ffd27a;font-size:13px} .good{color:var(--ok);font-size:13px}
-  dialog img.big{max-width:min(94vw,1280px)}
+  dialog img.big{max-width:min(94vw,1280px);max-height:78vh;width:auto;height:auto;user-select:none;-webkit-user-drag:none}
+  #demoBar{background:#c0392b;color:#fff;padding:8px 16px;font-weight:600;display:flex;gap:12px;align-items:center;position:sticky;top:0;z-index:6}
+  #demoBar button{background:#fff;color:#c0392b;border-color:#fff;font-weight:700}
+  button.go{background:#1e6f43;border-color:#2ecc71}
+  .w{position:relative} .w .none{position:absolute;inset:0;aspect-ratio:auto;height:100%} .w .imgwrap{position:relative;aspect-ratio:16/9;background:#0a1018}
+  .w .imgwrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #ctl.on{color:#fff;background:#c0392b;border-color:#c0392b}
+  #ctlmsg{color:var(--mut);font-size:13px;margin-right:auto}
+  dialog.rcon{border:3px solid #c0392b}
 </style>
 </head>
 <body>
@@ -63,8 +71,11 @@
   <button id="allUnlock">Hammasini och</button>
   <button id="pairBtn">Yangi kompyuterlarni ulash (30 daq)</button>
   <button id="allMsg">Hammaga xabar</button>
+  <button id="demoGo" class="go" title="Sizning ekraningiz tanlangan kompyuterlarda ko'rinadi, ularning sichqonchasi va klaviaturasi o'chadi">Ekranimni ko'rsat</button>
+  <button id="allWake" title="O'chiq kompyuterlarni yoqish (Wake-on-LAN)">Hammasini yoq</button>
   <button id="allOff" class="red">Hammasini o'chir</button>
 </header>
+<div id="demoBar" hidden><span id="demoTxt">Siz hozir ekraningizni ko'rsatyapsiz</span><button id="demoStop">To'xtatish</button></div>
 <nav><button id="t1" class="on">Kompyuterlar</button><button id="t2">Ekranlar devori</button><button id="t3">Saytlar</button></nav>
 <div id="grid"></div>
 <div id="wall" hidden></div>
@@ -83,7 +94,7 @@
   <div class="box"><h3>Kompyuterlardagi himoya holati</h3><div id="agents" class="st"></div></div>
 </div>
 </div>
-<dialog id="dlg"><img id="shot" class="big" alt=""><div style="text-align:right;margin-top:8px"><button onclick="dlg.close()">Yopish</button></div></dialog>
+<dialog id="dlg"><img id="shot" class="big" alt="" tabindex="0"><div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span id="ctlmsg">Ko'rish rejimi. Boshqarish uchun tugmani bosing.</span><button id="ctl">Boshqarish</button><button onclick="dlg.close()">Yopish</button></div></dialog>
 <script>
 const $ = s => document.querySelector(s);
 const dlg = $('#dlg');
@@ -124,6 +135,7 @@ function card(p) {
   add('Telegram och', () => cmd([id],'open_app',{name:'telegram'}));
   add('Xavfsizlik', () => showReport(id));
   add('Chiqarib tashla', () => confirm(id+'-kompyuter ro\'yxatdan chiqarilsinmi? (qayta ulash uchun ruxsat kerak bo\'ladi)') && api('/api/admin', {action:'forget', id}).then(load), 'red');
+  if (!p.online) add('Yoq', () => wake([id]), 'go');
   add('Qayta yoq', () => confirm(id+'-kompyuterni qayta yoqamizmi?') && cmd([id],'restart'));
   add("O'chir", () => confirm(id+"-kompyuterni o'chiramizmi?") && cmd([id],'shutdown'), 'red');
   d.append(top, t, l, b);
@@ -157,6 +169,7 @@ async function showReport(id) {
 }
 
 async function showShot(id) {
+  focusId = ''; $('#ctl').hidden = true; $('#ctlmsg').textContent = '';
   await cmd([id], 'screenshot');
   for (let i=0;i<12;i++) {
     await new Promise(r=>setTimeout(r,700));
@@ -171,6 +184,7 @@ async function load() {
     const j = await (await api('/api/pcs')).json();
     const on = j.pcs.filter(p=>p.online).length;
     $('#stat').textContent = `${on} / ${j.pcs.length} ulangan`;
+    demoState(j.demo);
     const g = $('#grid'); g.replaceChildren(...j.pcs.map(card));
   } catch(e) {}
 }
@@ -191,30 +205,113 @@ function setTab(n){ tab=n; ['t1','t2','t3'].forEach((id,i)=>$('#'+id).classList.
   if(n===2) loadWall(); if(n===3) loadSites(); }
 $('#t1').onclick=()=>setTab(1); $('#t2').onclick=()=>setTab(2); $('#t3').onclick=()=>setTab(3);
 
-// ---------------- ekranlar devori
-let focusId = '';
-async function loadWall() {
-  try {
-    const j = await (await api('/api/wall' + (focusId ? '?focus='+encodeURIComponent(focusId) : ''))).json();
-    const els = j.pcs.map(p => {
-      const d = document.createElement('div');
-      d.className = 'w' + (p.blocked ? ' bad' : '') + (!p.online ? ' off' : '');
-      let m;
-      if (p.img) { m = document.createElement('img'); m.src = 'data:image/jpeg;base64,' + p.img; }
-      else { m = document.createElement('div'); m.className='none'; m.textContent = !p.online ? "o'chiq" : p.locked ? 'qulflangan' : 'kutilmoqda...'; }
-      const c = document.createElement('div'); c.className='cap';
-      const b = document.createElement('b'); b.textContent = p.id;
-      const t = document.createElement('span'); t.textContent = (p.blocked ? '⚠ ' : '') + (p.title || '');
-      c.append(b, t); d.append(m, c);
-      d.onclick = () => openBig(p.id);
-      return d;
-    });
-    $('#wall').replaceChildren(...els);
-    if (dlg.open && focusId) { const q = j.pcs.find(x => x.id === focusId); if (q && q.img) $('#shot').src = 'data:image/jpeg;base64,' + q.img; }
-  } catch(e) {}
+// ---------------- ekranlar devori (yangi surat kelishi bilan darhol yangilanadi)
+let focusId = '', wallSeq = 0, wallRun = false, tiles = {}, tileOrder = '';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function makeTile(id) {
+  const d = document.createElement('div'); d.className = 'w';
+  const wrap = document.createElement('div'); wrap.className = 'imgwrap';
+  const im = document.createElement('img'); im.hidden = true;
+  const none = document.createElement('div'); none.className = 'none';
+  wrap.append(im, none);
+  const c = document.createElement('div'); c.className = 'cap';
+  const b = document.createElement('b'); b.textContent = id;
+  const t = document.createElement('span');
+  c.append(b, t); d.append(wrap, c);
+  d.onclick = () => openBig(id);
+  return {d, im, none, t};
 }
-function openBig(id){ focusId = id; $('#shot').removeAttribute('src'); dlg.showModal(); loadWall(); }
-dlg.addEventListener('close', () => { focusId = ''; });
+function applyWall(j) {
+  const ids = j.pcs.map(p => p.id).join(',');
+  for (const p of j.pcs) {
+    const k = tiles[p.id] || (tiles[p.id] = makeTile(p.id));
+    k.d.className = 'w' + (p.blocked ? ' bad' : '') + (!p.online ? ' off' : '');
+    if (p.img) { k.im.src = 'data:image/jpeg;base64,' + p.img; }
+    const show = p.online && (p.has_img || p.img);
+    k.im.hidden = !show; k.none.hidden = !!show;
+    k.none.textContent = !p.online ? "o'chiq" : p.locked ? 'qulflangan' : 'kutilmoqda...';
+    k.t.textContent = (p.blocked ? '⚠ ' : '') + (p.title || '');
+    if (dlg.open && focusId === p.id && p.img) $('#shot').src = 'data:image/jpeg;base64,' + p.img;
+  }
+  if (ids !== tileOrder) { tileOrder = ids; $('#wall').replaceChildren(...j.pcs.map(p => tiles[p.id].d)); }
+}
+async function wallLoop() {
+  if (wallRun) return; wallRun = true;
+  while (!$('#app').hidden && (tab === 2 || dlg.open && focusId)) {
+    try {
+      const r = await api('/api/wall?since=' + wallSeq + (focusId ? '&focus=' + encodeURIComponent(focusId) : ''));
+      const j = await r.json(); applyWall(j); wallSeq = j.seq;
+      await sleep(15);
+    } catch(e) { await sleep(1000); }
+  }
+  wallRun = false;
+}
+function loadWall() { wallLoop(); }
+function openBig(id){ $('#ctl').hidden = false; focusId = id; wallSeq = 0; $('#shot').removeAttribute('src'); setCtl(false); dlg.showModal(); wallLoop(); }
+dlg.addEventListener('close', () => { if (ctl) setCtl(false); focusId = ''; wallSeq = 0; });
+
+// ---------------- masofadan boshqarish
+let ctl = false, evq = [], flushT = null, pingT = null;
+const shot = $('#shot');
+async function setCtl(on) {
+  if (on === ctl) return;
+  if (on) {
+    const r = await api('/api/rc', {action:'start', id:focusId});
+    if (!r.ok) { const j = await r.json().catch(()=>({})); alert(j.error || 'Boshqarib bo\'lmadi'); return; }
+    ctl = true; dlg.classList.add('rcon'); $('#ctl').classList.add('on'); $('#ctl').textContent = "Boshqarishni to'xtat";
+    $('#ctlmsg').textContent = focusId + "-kompyuterni boshqaryapsiz (u kompyuterda qizil belgi ko'rinadi)."; shot.focus();
+    flushT = setInterval(flush, 40); pingT = setInterval(() => send([]), 5000);
+  } else {
+    const id = focusId; ctl = false; clearInterval(flushT); clearInterval(pingT);
+    dlg.classList.remove('rcon'); $('#ctl').classList.remove('on'); $('#ctl').textContent = 'Boshqarish';
+    $('#ctlmsg').textContent = "Ko'rish rejimi. Boshqarish uchun tugmani bosing.";
+    if (id) api('/api/rc', {action:'stop', id}).catch(()=>{});
+  }
+}
+$('#ctl').onclick = () => setCtl(!ctl);
+function send(events) { return api('/api/rc', {action:'ev', id:focusId, events}).catch(()=>{}); }
+function flush() { if (evq.length) { const e = evq; evq = []; send(e); } }
+function push(e) {
+  if (!ctl) return;
+  if (e.t === 'm' && evq.length && evq[evq.length-1].t === 'm') evq[evq.length-1] = e; else evq.push(e);
+}
+const pos = e => { const r = shot.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height}; };
+const BTN = ['l','m','r'];
+shot.addEventListener('mousemove', e => push({t:'m', ...pos(e)}));
+shot.addEventListener('mousedown', e => { if (!ctl) return; e.preventDefault(); shot.focus(); push({t:'d', b:BTN[e.button]||'l', ...pos(e)}); });
+shot.addEventListener('mouseup', e => { if (!ctl) return; e.preventDefault(); push({t:'u', b:BTN[e.button]||'l', ...pos(e)}); });
+shot.addEventListener('contextmenu', e => { if (ctl) e.preventDefault(); });
+shot.addEventListener('wheel', e => { if (!ctl) return; e.preventDefault(); push({t:'w', dy: -Math.sign(e.deltaY) * 120 * Math.min(3, Math.max(1, Math.round(Math.abs(e.deltaY)/100)))}); }, {passive:false});
+const VKFIX = {59:186, 61:187, 173:189, 224:91, 91:91};      // Firefox tugma kodlari -> Windows
+function key(e, d) { if (!ctl) return; e.preventDefault(); e.stopPropagation(); push({t:'k', vk: VKFIX[e.keyCode] || e.keyCode, d}); }
+dlg.addEventListener('keydown', e => key(e, 1), true);
+dlg.addEventListener('keyup', e => key(e, 0), true);
+dlg.addEventListener('cancel', e => { if (ctl) e.preventDefault(); });     // Esc kompyuterga yuboriladi, oyna yopilmaydi
+
+// ---------------- ekranni hammaga ko'rsatish
+function demoState(d) {
+  const on = !!(d && d.on);
+  $('#demoBar').hidden = !on;
+  $('#demoGo').hidden = on;
+  if (on) $('#demoTxt').textContent = "Siz hozir ekraningizni ko'rsatyapsiz (" + (d.all ? 'hamma kompyuterga' : d.targets.join(', ') + '-kompyuterga') + "). Ularning sichqoncha va klaviaturasi o'chiq.";
+}
+$('#demoGo').onclick = async () => {
+  const v = prompt("Qaysi kompyuterlarga? Raqamlarni vergul bilan yozing (masalan 3,5,7). Bo'sh qoldirsangiz, HAMMASIGA ko'rsatiladi.", '');
+  if (v === null) return;
+  const ids = v.split(/[ ,;]+/).filter(Boolean);
+  const j = await (await api('/api/demo', {action:'start', targets: ids.length ? ids : 'all'})).json();
+  if (!j.sent.length) alert('Ulangan kompyuter topilmadi.'); load();
+};
+$('#demoStop').onclick = async () => { await api('/api/demo', {action:'stop'}); load(); };
+async function wake(targets) {
+  const j = await (await api('/api/wake', {targets})).json();
+  const m = [];
+  if (j.sent.length) m.push('Yoqish signali yuborildi: ' + j.sent.join(', ') + ' (1-2 daqiqada yonadi)');
+  if (j.no_mac.length) m.push("MAC manzili hali noma'lum (kompyuter kamida bir marta ulangan bo'lishi kerak): " + j.no_mac.join(', '));
+  if (j.online.length && targets !== 'all') m.push('Allaqachon yoniq: ' + j.online.join(', '));
+  if (m.length) alert(m.join('\n'));
+}
+$('#allWake').onclick = () => wake('all');
 
 // ---------------- saytlar
 async function loadSites() {
@@ -262,6 +359,7 @@ try { const m = location.hash.match(/k=([^&]+)/); if (m) { token = decodeURIComp
 token ? showApp() : showLogin();
 setInterval(() => { if ($('#app').hidden) return;
   if (tab===1 && !dlg.open) load(); else if (tab===2) loadWall(); else if (tab===3 && document.activeElement.tagName!=='INPUT') loadSites(); }, 3000);
+setInterval(() => { if (!$('#app').hidden && tab!==1) api('/api/pcs').then(r=>r.json()).then(j=>demoState(j.demo)).catch(()=>{}); }, 5000);
 if (new URLSearchParams(location.search).get('tab')==='wall') setTimeout(()=>setTab(2),50);
 </script>
 </body>

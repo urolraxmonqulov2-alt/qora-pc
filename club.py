@@ -343,3 +343,29 @@ def pack_make() -> str:
 def settings_export() -> str:
     import club_pack
     return club_pack.export_settings()
+
+
+def demo_start(targets="all") -> str:
+    """Admin ekranini hammaga (yoki tanlangan kompyuterlarga) ko'rsatadi; ularning sichqoncha/klaviaturasi o'chadi."""
+    ids = club_server.demo_start(targets)
+    if not ids:
+        return _none(targets)
+    who = "hamma ulangan kompyuterlarga" if targets in ("all", ["all"]) else _fmt(ids) + "-kompyuterga"
+    return (f"Ekraningiz {who} ko'rsatilyapti ({len(ids)} ta). Ularning sichqoncha va klaviaturasi o'chirildi. "
+            "To'xtatish uchun: «ko'rsatishni to'xtat».")
+
+
+def demo_stop() -> str:
+    return "Ekran ko'rsatish to'xtatildi." if club_server.demo_stop() else "Ekran ko'rsatish yoqilmagan edi."
+
+
+def wake(targets="all") -> str:
+    r = club_server.wake(targets)
+    parts = []
+    if r["sent"]:
+        parts.append(f"{_fmt(r['sent'])}-kompyuterga yoqish signali yuborildi (1-2 daqiqada yonadi)")
+    if r["online"] and targets not in ("all", ["all"]):
+        parts.append(f"{_fmt(r['online'])}-kompyuter allaqachon yoniq")
+    if r["no_mac"]:
+        parts.append(f"{_fmt(r['no_mac'])}-kompyuterning MAC manzili hali noma'lum (kamida bir marta ulangan bo'lishi kerak)")
+    return "; ".join(parts) + "." if parts else "Yoqiladigan kompyuter topilmadi."

@@ -75,6 +75,10 @@ TOOLS = {
     "screenshot_send": (("contact",), "ekran suratini Telegramga yuborish. contact"),
     "macro_run": (("name",), "oldindan yozilgan makrosni bajarish. name"),
     "agent": (("goal",), "ekranga qarab ilovani o'zi boshqarish (faqat boshqa buyruq mos kelmaganda va foydalanuvchi aniq ilova ichida ish qilishni so'raganda). goal"),
+    "holo_open": ((), "qo'l bilan boshqariladigan gologramma oynasini ochish (kompyuter kamerasi yoqiladi). ixtiyoriy: model (mashina | samolyot | yer | atom | dnk | kristall), projector (true: proyektor/ikkinchi ekranda), pyramid (true: piramida rejimi)"),
+    "holo_image": ((), "rasmni gologrammaga aylantirish. ixtiyoriy query: rasm nomi (ish stolidagi fayl); bo'sh bo'lsa oxirgi tashlangan rasm"),
+    "holo_close": ((), "gologramma oynasini yopish"),
+    "holo_cmd": (("cmd",), "ochiq gologramma oynasi uchun. cmd: next | prev | bigger | smaller | reset | spin_on | spin_off | pyramid_on | pyramid_off | projector_on | projector_off | model; model bo'lsa value: mashina | samolyot | yer | atom | dnk | kristall"),
     "power": (("action",), "kompyuterni o'chirish. action: shutdown | restart | sleep (tasdiq so'raladi)"),
     "cancel_shutdown": ((), "o'chirishni bekor qilish"),
 }
